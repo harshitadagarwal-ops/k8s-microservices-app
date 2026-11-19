@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html>
+<head><title>Products</title></head>
+<body>
+  <h1>Products</h1>
+  <nav><a href="/dashboard">Dashboard</a> | <a href="/feedback">Feedback</a></nav>
+  <ul>
+    {% for p in products %}
+    <li><a href="/products/{{ p[0] }}">{{ p[1] }}</a> — {{ p[3] }}</li>
+    {% endfor %}
+  </ul>
+</body>
+</html>

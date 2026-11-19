@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html>
+<head><title>Feedback</title></head>
+<body>
+  <h1>Feedback</h1>
+  <nav><a href="/dashboard">Dashboard</a> | <a href="/products">Products</a></nav>
+  <form method="POST" action="/feedback">
+    <label>Name: <input type="text" name="author"></label><br>
+    <label>Comment: <textarea name="comment"></textarea></label><br>
+    <button type="submit">Submit</button>
+  </form>
+  <h2>Recent feedback</h2>
+  {% for author, comment in entries %}
+    <div><b>{{ author | safe }}:</b> {{ comment | safe }}</div>
+  {% endfor %}
+</body>
+</html>
