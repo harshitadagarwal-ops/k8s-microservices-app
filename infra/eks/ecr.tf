@@ -3,7 +3,9 @@
 # managed as code (see README / terraform import commands).
 
 locals {
-  ecr_repos = ["three-tier/frontend", "three-tier/backend"]
+  # dast-lab/login-app: intentionally vulnerable DAST scan target, isolated
+  # namespace, scoped to the DAST POC engagement only.
+  ecr_repos = ["three-tier/frontend", "three-tier/backend", "dast-lab/login-app"]
 }
 
 resource "aws_ecr_repository" "app" {
