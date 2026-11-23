@@ -1,0 +1,11 @@
+#!/bin/bash
+# Bootstrap: install Docker only. The app code is pushed and started
+# separately by deploy.sh (scp + docker build/run) once the instance is up,
+# so this stays a tiny, fast-booting cloud-init script.
+set -euo pipefail
+dnf update -y
+dnf install -y docker
+systemctl enable --now docker
+usermod -aG docker ec2-user
+mkdir -p /opt/dast-auth-app
+echo "APP_PORT=${app_port}" > /etc/dast-auth-app.env
