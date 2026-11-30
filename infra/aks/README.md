@@ -8,10 +8,36 @@ in this folder.
 | Subscription | `fa278a85-3b0f-498c-9c49-80f32f3326aa` (Azure subscription 1) |
 | Tenant | `avykaincoutlook.onmicrosoft.com` (`a1199515-1806-4cf2-bbb3-717ed7eaebc2`) |
 | Resource group | `rg-hackathon-Kube-pilot` (pre-existing, not managed by Terraform) |
-| Cluster | `dev-aks`, region `eastus2`, Free tier |
-| Kubernetes | 1.35 |
-| Node pool | `system`, 2 x `Standard_D2s_v7` |
+| Cluster | `dev-aks`, region `eastus2`, **Premium tier + AKSLongTermSupport** |
+| Kubernetes | 1.32 (LTS-only in `eastus2`, so Premium is mandatory) |
+| Node pool | `system`, `Standard_D2as_v7` (2 vCPU / 8 GiB), autoscaled 1..2, 64 GB OS disk |
 | Networking | Azure CNI, Azure network policy |
+
+All values come from `terraform.tfvars`. To move to a standard-support version
+(>= 1.34) set `sku_tier = "Free"`, `support_plan = "KubernetesOfficial"` and the new
+`kubernetes_version`.
+
+## Cost (read this before leaving it running)
+
+Approximate East US 2 list prices (Azure retail API, Nov 2026):
+
+| Item | Rate | ~Per month (730 h) |
+|---|---|---|
+| Premium / LTS tier fee | $0.60/hr | ~$438 |
+| `Standard_D2as_v7` node (x1 idle, x2 when scaled out) | $0.0908/hr each | ~$66 each |
+| 64 GB OS disk + Standard SSD PVC + LB/public IP | small | a few $ |
+
+**The tier fee is the dominant cost, not the nodes.** So:
+
+- **Stop the cluster whenever you are not using it** (`az aks stop`, below). Compute
+  stops billing. I have not verified whether the Premium tier fee also pauses while
+  stopped, so check the first bill. If it does not, destroy instead of stop between
+  sessions (`terraform destroy` ~4 min, `apply` ~6 min).
+- Nodes autoscale 1..2 and scale down after 5 idle minutes.
+- No Container Insights / Log Analytics / Defender is enabled (they bill per GB).
+- Spot nodes are not used: this subscription has only 3 Spot vCPUs in `eastus2`, the
+  system pool cannot be Spot, and MySQL must not be on Spot. The app chart also has
+  no Spot tolerations.
 
 ## Layout
 
@@ -90,8 +116,10 @@ az aks show -g rg-hackathon-Kube-pilot -n dev-aks `
 az aks stop  -g rg-hackathon-Kube-pilot -n dev-aks
 az aks start -g rg-hackathon-Kube-pilot -n dev-aks
 
-# scale the node pool (quota: 10 vCPUs in the Dsv7 family; each node uses 2)
-az aks scale -g rg-hackathon-Kube-pilot -n dev-aks --node-count 3
+# node count is managed by the autoscaler (min/max in terraform.tfvars).
+# To change the range without Terraform:
+az aks nodepool update -g rg-hackathon-Kube-pilot --cluster-name dev-aks -n system `
+  --update-cluster-autoscaler --min-count 1 --max-count 3   # quota: 10 vCPUs, 2 per node
 
 # available upgrades
 az aks get-upgrades -g rg-hackathon-Kube-pilot -n dev-aks -o table
@@ -165,7 +193,10 @@ terraform destroy    # removes only the cluster; the resource group stays
 - **`MissingSubscriptionRegistration` on apply:** someone with subscription-level
   rights must run `az provider register --namespace Microsoft.ContainerService`.
 - **VM size errors:** `DSv5` has zero quota here and `D2s_v3` is blocked for this
-  subscription in `eastus2`. `Standard_D2s_v7` works.
+  subscription in `eastus2`. `Standard_D2as_v7` (cheapest 8 GiB size) works; the
+  4 GiB `*l*` sizes are too small for the delegate plus AKS system pods.
+- **`LTS requires Premium` / version rejected:** 1.31, 1.32 and 1.33 are LTS-only in
+  `eastus2`; they need `sku_tier = "Premium"` and `support_plan = "AKSLongTermSupport"`.
 - **Terraform does not register providers** (`resource_provider_registrations = "none"`),
   because the account only has rights on the resource group.
 - **`argocd/dev-aks/apps.yaml`** still points at a placeholder server URL. The
