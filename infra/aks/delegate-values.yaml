@@ -1,0 +1,33 @@
+# Harness delegate Helm values for the dev-aks cluster — tracked in Git.
+#
+# The delegate token is a SECRET and is NOT stored here. Pass it at install time
+# with --set delegateToken="$HARNESS_DELEGATE_TOKEN" (see README.md).
+#
+# Unlike infra/delegate/values.yaml (EKS), there is no nodeSelector/toleration:
+# dev-aks has a single "system" node pool and no dedicated delegate pool.
+
+accountId: gLXLxjTmQhGmdJXhAORKag
+managerEndpoint: https://app.harness.io
+delegateDockerImage: us-docker.pkg.dev/gar-prod-setup/harness-public/harness/delegate:26.10.90208
+
+# Project-scoped delegate: org Worker_Agents_Hackathon / project Team_KubePilots.
+orgIdentifier: Worker_Agents_Hackathon
+projectIdentifier: Team_KubePilots
+
+# Name must be unique in the Harness project (the EKS delegate is "helm-delegate").
+delegateName: aks-delegate
+
+# Delegate selector tag, used by the dev-aks Kubernetes connector.
+tags: "dev-aks"
+
+replicas: 1
+
+upgrader:
+  enabled: true
+
+resources:
+  limits:
+    memory: "2048Mi"
+  requests:
+    cpu: "0.5"
+    memory: "2048Mi"

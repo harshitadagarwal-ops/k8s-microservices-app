@@ -1,9 +1,0 @@
-# Isolated namespace for the DAST scan target. Kept separate from "demo" so
-# the intentionally vulnerable app's network and RBAC blast radius is scoped
-# to this namespace only.
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: dast-lab
-  labels:
-    purpose: dast-scanning

@@ -1,0 +1,248 @@
+pipeline:
+  name: K8s-Preflight-Agent-Pipeline-KubePilot
+  identifier: K8sPreflightAgentPipelineKubePilot
+  projectIdentifier: Team_KubePilots
+  orgIdentifier: Worker_Agents_Hackathon
+  tags: {}
+  properties:
+    ci:
+      codebase:
+        connectorRef: k8smicroserviceapp
+        repoName: k8s-microservices-app
+        build: <+input>
+  stages:
+    - stage:
+        name: Preflight
+        identifier: Preflight
+        description: Scan cluster and repos, score readiness, plan hops, raise fix PRs.
+        type: CI
+        spec:
+          cloneCodebase: true
+          caching:
+            enabled: false
+          infrastructure:
+            type: KubernetesDirect
+            spec:
+              connectorRef: <+input>
+              namespace: harness-preflight
+              serviceAccountName: preflight-readonly
+              automountServiceAccountToken: true
+              nodeSelector: {}
+              os: Linux
+          execution:
+            steps:
+              - step:
+                  type: GitClone
+                  name: Clone Harness Code Repo
+                  identifier: Clone_Harness_Code_Repo
+                  spec:
+                    repoName: <+pipeline.variables.harness_code_repo>
+                    cloneDirectory: /harness/harness-code-repo
+                    build:
+                      type: branch
+                      spec:
+                        branch: <+pipeline.variables.harness_code_branch>
+              - step:
+                  type: Agent
+                  name: Worker Agent
+                  identifier: Worker_Agent
+                  spec:
+                    agentName: ca_preflight_k8s_upgrade_readiness
+                    agentSettings:
+                      llm_connector: kubepilots_avyka_anthropic_connector
+                      scan_id: <+pipeline.executionId>
+                      current_version: <+pipeline.variables.current_version>
+                      target_version: <+pipeline.variables.target_version>
+                      target_env: <+pipeline.variables.target_env>
+                      platform: <+pipeline.variables.platform>
+                      cluster_name: <+pipeline.variables.cluster_name>
+                      repos: <+pipeline.variables.repos>
+                      app_repo_map_path: <+pipeline.variables.app_repo_map_path>
+                      deprecation_map_path: <+pipeline.variables.deprecation_map_path>
+                      max_fix_attempts: <+pipeline.variables.max_fix_attempts>
+                      max_retries: <+pipeline.variables.max_retries>
+                  failureStrategies:
+                    - onFailure:
+                        errors:
+                          - AllErrors
+                        action:
+                          type: Ignore
+                  when:
+                    stageStatus: Success
+                    condition: "false"
+              - step:
+                  type: Run
+                  name: Read Agent Output
+                  identifier: Read_Agent_Output
+                  timeout: 1m
+                  spec:
+                    connectorRef: dockerhub
+                    image: alpine/k8s:1.34.12
+                    shell: Bash
+                    command: |
+                      F=/harness/preflight/output.json
+                      if [ ! -s "$F" ] || ! jq -e . "$F" >/dev/null 2>&1; then
+                        echo "Agent output missing or invalid - treating as RED"
+                        ZONE=RED; SCORE_INITIAL=0; SCORE_PROJECTED=0
+                        TOP_BLOCKERS="Scan incomplete: no valid agent output"
+                        PR_LINKS="none"; HOPS="n/a"; SUPPORT="unknown"
+                      else
+                        ZONE=$(jq -r '.score.zone' "$F")
+                        SCORE_INITIAL=$(jq -r '.score.initial' "$F")
+                        SCORE_PROJECTED=$(jq -r '.score.projected' "$F")
+                        TOP_BLOCKERS=$(jq -r '(.top_blockers // []) | join("; ") | if .=="" then "none" else . end' "$F")
+                        PR_LINKS=$(jq -r '[(.prs // [])[].url] | join(" ") | if .=="" then "none" else . end' "$F")
+                        HOPS=$(jq -r '[.current_version] + [(.hops // [])[] | .to + (if .status=="FLAGGED" then "⚠" else "" end)] | join(" → ")' "$F")
+                        SUPPORT=$(jq -r '.support // {} | "\(.current.status // "UNKNOWN") until \(if .current.status=="STANDARD" then .current.standard_end else .current.extended_end end // "n/a") | Fee: \(.monthly_fee_current // "UNKNOWN") → \(.monthly_fee_target // "UNKNOWN")/month | Urgency: \(.urgency // "UNKNOWN")"' "$F")
+                      fi
+                      [ -f /harness/preflight/plan.md ] && cat /harness/preflight/plan.md
+                    outputVariables:
+                      - name: ZONE
+                      - name: SCORE_INITIAL
+                      - name: SCORE_PROJECTED
+                      - name: TOP_BLOCKERS
+                      - name: PR_LINKS
+                      - name: HOPS
+                      - name: SUPPORT
+                  when:
+                    stageStatus: All
+    - stage:
+        name: Approval_1
+        identifier: Approval_1
+        description: ""
+        type: Approval
+        spec:
+          execution:
+            steps:
+              - step:
+                  name: Approval_1
+                  identifier: Approval_1
+                  type: HarnessApproval
+                  timeout: 1d
+                  spec:
+                    approvalMessage: |-
+                      Please review the following information
+                      and approve the pipeline progression
+                    includePipelineExecutionHistory: true
+                    approvers:
+                      minimumCount: 1
+                      disallowPipelineExecutor: false
+                      userGroups:
+                        - KubePilotsUserGroup
+                    isAutoRejectEnabled: false
+                    approverInputs: []
+        tags: {}
+    - stage:
+        name: Approval
+        identifier: Approval
+        description: Human review gate, AMBER zone only.
+        type: Approval
+        spec:
+          execution:
+            steps:
+              - step:
+                  name: Harness Approval
+                  identifier: Harness_Approval
+                  type: HarnessApproval
+                  timeout: 1d
+                  spec:
+                    approvalMessage: |-
+                      Preflight zone: <+pipeline.stages.Preflight.spec.execution.steps.Read_Agent_Output.output.outputVariables.ZONE>
+                      Cluster: <+pipeline.variables.target_env> (<+pipeline.variables.platform>) | <+pipeline.variables.current_version> → <+pipeline.variables.target_version>
+                      Score: <+pipeline.stages.Preflight.spec.execution.steps.Read_Agent_Output.output.outputVariables.SCORE_INITIAL> → <+pipeline.stages.Preflight.spec.execution.steps.Read_Agent_Output.output.outputVariables.SCORE_PROJECTED>
+                      Hops: <+pipeline.stages.Preflight.spec.execution.steps.Read_Agent_Output.output.outputVariables.HOPS>
+                      Support: <+pipeline.stages.Preflight.spec.execution.steps.Read_Agent_Output.output.outputVariables.SUPPORT>
+                      Blockers: <+pipeline.stages.Preflight.spec.execution.steps.Read_Agent_Output.output.outputVariables.TOP_BLOCKERS>
+                      Fix PRs: <+pipeline.stages.Preflight.spec.execution.steps.Read_Agent_Output.output.outputVariables.PR_LINKS>
+                      Review the PRs and the plan (Preflight stage logs), then approve or reject.
+                    includePipelineExecutionHistory: true
+                    approvers:
+                      minimumCount: 1
+                      disallowPipelineExecutor: false
+                      userGroups:
+                        - KubePilotsUserGroup
+                    isAutoRejectEnabled: false
+                    approverInputs:
+                      - name: feedback
+                        defaultValue: ""
+        when:
+          pipelineStatus: Success
+          condition: <+pipeline.stages.Preflight.spec.execution.steps.Read_Agent_Output.output.outputVariables.ZONE> == "AMBER"
+        tags: {}
+  notificationRules:
+    - name: Preflight Result
+      identifier: Preflight_Result
+      pipelineEvents:
+        - type: PipelineSuccess
+        - type: PipelineFailed
+      notificationMethod:
+        type: Email
+        spec:
+          userGroups:
+            - KubePilotsUserGroup
+          recipients:
+            - pragati.s.saxena@avyka.com
+      enabled: true
+      template:
+        versionLabel: v1.0.4
+        templateRef: test_notification
+        orgIdentifier: Worker_Agents_Hackathon
+        projectIdentifier: Team_KubePilots
+  variables:
+    - name: current_version
+      type: String
+      description: Current Kubernetes minor version of the cluster, e.g. 1.34
+      required: true
+      value: <+input>
+    - name: target_version
+      type: String
+      description: Kubernetes minor version to plan up to, e.g. 1.35
+      required: true
+      value: <+input>
+    - name: target_env
+      type: String
+      description: Environment to assess. Set by input set.
+      required: true
+      value: <+input>.allowedValues(prod-eks,staging-gke,dev-aks,onprem-k8s,minikube)
+    - name: platform
+      type: String
+      description: Cluster platform. Set by input set; must match target_env.
+      required: true
+      value: <+input>.allowedValues(EKS,GKE,AKS,SELF_MANAGED,MINIKUBE)
+    - name: cluster_name
+      type: String
+      description: Cluster name, used in reports only.
+      required: false
+      value: <+input>
+    - name: harness_code_repo
+      type: String
+      description: Harness Code repo to scan alongside the GitHub repo.
+      value: CI-Security-Test-Repo
+    - name: harness_code_branch
+      type: String
+      description: Branch of the Harness Code repo to scan.
+      value: main
+    - name: repos
+      type: String
+      description: Repos for the agent to scan and raise PRs in (JSON).
+      value: "[{\"name\":\"k8s-microservices-app\",\"provider\":\"github\",\"path\":\"/harness\"},{\"name\":\"<your-harness-code-repo>\",\"provider\":\"harness_code\",\"path\":\"/harness/harness-code-repo\"}]"
+    - name: app_repo_map_path
+      type: String
+      description: File mapping namespaces/app labels to their source repo.
+      value: /harness/preflight-config/app-repo-map.json
+    - name: deprecation_map_path
+      type: String
+      description: File listing deprecated/removed APIs per Kubernetes version.
+      value: /harness/preflight-config/deprecation-map.json
+    - name: notify_usergroup
+      type: String
+      description: User group for approval and result notifications.
+      value: KubePilotsUserGroup
+    - name: max_fix_attempts
+      type: String
+      description: Max times the agent retries a fix that fails validation before reporting it unfixed.
+      value: "2"
+    - name: max_retries
+      type: String
+      description: Max retries for a failed command before recording a coverage gap.
+      value: "2"

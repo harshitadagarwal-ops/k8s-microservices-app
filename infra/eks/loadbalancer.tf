@@ -67,5 +67,13 @@ resource "helm_release" "lb_controller" {
     value = module.vpc.vpc_id
   }
 
+  # Use discovery.k8s.io/v1 EndpointSlices instead of the core v1 Endpoints
+  # API, which is deprecated since Kubernetes 1.33 (Preflight finding). Adds
+  # --enable-endpoint-slices=true to the controller.
+  set {
+    name  = "enableEndpointSlices"
+    value = "true"
+  }
+
   depends_on = [module.eks]
 }

@@ -8,42 +8,39 @@ terraform {
     }
   }
 
-  backend "azurerm" {
-    resource_group_name  = "example-tfstate"
-    storage_account_name = "exampletfstatedev"
-    container_name       = "tfstate"
-    key                  = "aks/dev-aks.tfstate"
-  }
+  # Local state. Switch to an azurerm backend once a shared state storage account exists.
 }
 
 provider "azurerm" {
   features {}
   subscription_id = var.subscription_id
+
+  # Contributor on the resource group only; registering providers needs subscription scope.
+  # Microsoft.ContainerService must be registered once by a subscription admin.
+  resource_provider_registrations = "none"
 }
 
-resource "azurerm_resource_group" "dev" {
-  name     = "rg-dev-aks"
-  location = var.location
+# Existing resource group (not managed by this config).
+data "azurerm_resource_group" "target" {
+  name = var.resource_group_name
 }
 
 resource "azurerm_kubernetes_cluster" "dev" {
-  name                = "dev-aks"
-  location            = azurerm_resource_group.dev.location
-  resource_group_name = azurerm_resource_group.dev.name
-  dns_prefix          = "dev-aks"
+  name                = var.cluster_name
+  location            = data.azurerm_resource_group.target.location
+  resource_group_name = data.azurerm_resource_group.target.name
+  dns_prefix          = var.cluster_name
 
-  kubernetes_version = "1.32"
-  sku_tier           = "Premium"
-  support_plan       = "AKSLongTermSupport"
+  kubernetes_version = var.kubernetes_version
+  sku_tier           = "Free"
 
   automatic_upgrade_channel = "patch"
-  node_os_upgrade_channel   = "None"
 
   default_node_pool {
     name                 = "system"
-    vm_size              = "Standard_D4s_v5"
-    node_count           = 2
-    orchestrator_version = "1.32"
+    vm_size              = var.node_vm_size
+    node_count           = var.node_count
+    orchestrator_version = var.kubernetes_version
     vnet_subnet_id       = var.node_subnet_id
 
     upgrade_settings {
