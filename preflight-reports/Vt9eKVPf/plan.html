@@ -1,0 +1,110 @@
+<!doctype html><html><head><meta charset=utf-8><title>Upgrade plan</title><style>body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:2rem auto;max-width:960px;padding:0 1rem;color:#1b1f24}h1{margin-bottom:.2rem}h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top}th{background:#f6f8fa}.mute{color:#6e7781}span[class^=z]{display:inline-block;padding:4px 14px;border-radius:14px;color:#fff;font-weight:700}.zGREEN{background:#1a7f37}.zAMBER{background:#bf8700}.zRED{background:#cf222e}.zNONE{background:#6e7781}pre{background:#f6f8fa;padding:1rem;overflow:auto;white-space:pre-wrap}</style></head><body>
+<h1>Kubernetes upgrade plan: 1.32 to 1.33</h1>
+<p class=mute>Cluster dev-aks | AKS | dev-aks | scan Vt9eKVPfRpmUVs4OL4uRKA</p>
+<p><span class=zAMBER>AMBER</span> readiness 50 now, 80 after the fixes in the pull request</p>
+<h2>Control plane hops</h2><table><tr><th>To</th><th>Status</th><th>Notes</th><th>Release notes</th></tr><tr><td>1.33</td><td>FLAGGED</td><td>Single control-plane hop. Repo fixes for removed PDB/HPA/CronJob/Ingress APIs are patched and validated in this PR. PodSecurityPolicy and the chart kubeVersion cap remain unfixed and need human review before merge/upgrade.</td><td><a href=https://github.com/Azure/AKS/releases>https://github.com/Azure/AKS/releases</a></td></tr></table>
+<h2>Node pool hops</h2><table><tr><th>To</th><th>Notes</th></tr><tr><td>1.33</td><td>Node pool is at kubelet v1.32.11 today. Skew limit used: kubelet may be up to 3 minor versions behind kube-apiserver (n-3, upstream kubelet-apiserver version skew policy since Kubernetes 1.28). Staying at 1.32 after the control-plane hop to 1.33 is within skew (n-1), so the node pool roll is not blocking; still recommended afterwards for patch/feature parity with AKS-managed add-ons.</td></tr></table>
+<h2>Pull requests</h2><table><tr><th>Repo</th><th>Link</th></tr><tr><td>Raised right after this plan was built</td><td>See the pull request that contains this file</td></tr></table>
+<h2>Top blockers</h2><ul><li>PodSecurityPolicy (policy/v1beta1) still referenced in charts/three-tier/templates/podsecuritypolicy.yaml and podsecuritypolicy-mysql.yaml — removed since 1.25 with no replacement API; needs human migration to Pod Security Admission/Standards</li><li>charts/three-tier/Chart.yaml kubeVersion &quot;&lt;1.33.0-0&quot; blocks Helm install/upgrade against a 1.33 control plane — needs a manual version bump, human review required</li></ul>
+<h2>Score deductions</h2><table><tr><th>Finding</th><th>Points</th><th>Fixed</th></tr><tr><td>PodDisruptionBudget apiVersion policy/v1beta1 in use (mysql-pdb.yaml, backend-pdb.yaml) — removed in 1.25</td><td>15</td><td>yes</td></tr><tr><td>HorizontalPodAutoscaler apiVersion autoscaling/v2beta1 in use (backend-hpa.yaml) — removed in 1.25</td><td>15</td><td>yes</td></tr><tr><td>HorizontalPodAutoscaler apiVersion autoscaling/v2beta2 in use (frontend-hpa.yaml) — removed in 1.26</td><td>15</td><td>yes</td></tr><tr><td>CronJob apiVersion batch/v1beta1 in use (mysql-backup-cronjob.yaml) — removed in 1.25</td><td>15</td><td>yes</td></tr><tr><td>Ingress apiVersion extensions/v1beta1 in use (admin-ingress.yaml) — removed in 1.22</td><td>15</td><td>yes</td></tr><tr><td>PodSecurityPolicy apiVersion policy/v1beta1 in use (podsecuritypolicy.yaml, podsecuritypolicy-mysql.yaml) — removed in 1.25, no replacement API</td><td>15</td><td>no</td></tr><tr><td>charts/three-tier/Chart.yaml kubeVersion constraint &quot;&gt;=1.28.0-0 &lt;1.33.0-0&quot; excludes the target version 1.33</td><td>5</td><td>no</td></tr></table>
+<h2>Support status</h2><table><tr><th>Version</th><th>Status</th><th>Standard end</th><th>Extended end</th></tr><tr><td>current</td><td>EXTENDED</td><td>2026-03-31</td><td>2027-03-31</td></tr><tr><td>target</td><td>EXTENDED</td><td>2026-07-31</td><td>2027-07-31</td></tr></table><p>Urgency: MEDIUM</p>
+<h2>Coverage gaps</h2><ul><li class=mute>None</li></ul>
+<h2>Full plan notes</h2><pre># Kubernetes upgrade plan: 1.32 → 1.33
+
+Cluster: dev-aks (AKS) | target_env: dev-aks | scan: Vt9eKVPfRpmUVs4OL4uRKA
+Readiness: **AMBER** — initial 50, projected 80 after the fixes in the accompanying pull request.
+
+## Control plane hops (one minor at a time)
+
+| To | Status | Notes |
+|---|---|---|
+| 1.33 | FLAGGED | Single hop from 1.32.11. Six removed-API findings in the repo; five are patched and validated in this PR, two need human review before merge (see Blockers). Release notes: https://github.com/Azure/AKS/releases |
+
+## Node pool track
+
+Skew limit used: kubelet may be up to **3 minor versions behind kube-apiserver** (n-3, the upstream
+kubelet-apiserver version-skew policy in effect since Kubernetes 1.28). VERIFIED from node facts: both
+nodes report kubelet v1.32.11, matching the current control-plane version (n-0).
+
+| To | Notes |
+|---|---|
+| 1.33 | Not blocking: staying at kubelet 1.32 after the control-plane hop to 1.33 is n-1, well inside the n-3 skew limit. Recommended afterwards (not required) for patch/feature parity with AKS-managed add-ons. |
+
+## Platform checks (AKS) — derived from scan facts, rest ASSUMED
+
+- VERIFIED: both nodes (`aks-system-*-vmss000008/9`, pool `system`) run containerd 1.7.36-5 on Ubuntu
+  22.04.5 LTS, kubelet v1.32.11, ready=True.
+- VERIFIED (repo): `infra/aks/variables.tf` pins `kubernetes_version = &quot;1.32&quot;`; a comment in that file
+  notes Premium+AKSLongTermSupport is required for LTS versions 1.31–1.33 in eastus2 (~$0.60/hr sku fee).
+  This is repo documentation, not a fetched official page, so it is not used for the `support` section&#x27;s
+  fee fields (left UNKNOWN there) — treat it as ASSUMED context only.
+- ASSUMED: AKS first-party add-ons seen in `addons.json` (azure-cns, azure-npm, csi-azuredisk/file-node,
+  cloud-node-manager, kube-proxy, coredns, metrics-server, konnectivity-agent) are version-pinned and
+  rolled by AKS alongside the control-plane upgrade; no incompatibility evidence was found, but exact
+  1.33 compatibility was not fetched (release notes were intentionally not retrieved).
+- Not assessed (no cloud API access permitted): node image rotation policy, maintenance windows, Azure
+  Policy/OPA gatekeeper constraints.
+
+## Risk narrative
+
+- VERIFIED (cluster facts): `deprecated_apis.json` shows no clients currently requesting deprecated or
+  removed APIs live against the cluster.
+- VERIFIED (repo scan, `charts/three-tier`, used by `values-dev-aks.yaml`): six distinct removed
+  apiVersions in templates that render for dev-aks (PodDisruptionBudget, CronJob, two
+  HorizontalPodAutoscalers, Ingress, PodSecurityPolicy). Five have a documented replacement apiVersion
+  in the Kubernetes deprecation guide and are patched + validated in the accompanying PR:
+  - `policy/v1beta1` → `policy/v1` (PodDisruptionBudget): `mysql-pdb.yaml`, `backend-pdb.yaml`
+  - `batch/v1beta1` → `batch/v1` (CronJob): `mysql-backup-cronjob.yaml`
+  - `autoscaling/v2beta2` → `autoscaling/v2` (HorizontalPodAutoscaler): `frontend-hpa.yaml`
+  - `autoscaling/v2beta1` → `autoscaling/v2` (HorizontalPodAutoscaler): `backend-hpa.yaml`
+  - `extensions/v1beta1` → `networking.k8s.io/v1` (Ingress): `admin-ingress.yaml`
+- VERIFIED (repo scan): `policy/v1beta1` PodSecurityPolicy (`podsecuritypolicy.yaml`,
+  `podsecuritypolicy-mysql.yaml`) has **no replacement API** per the deprecation guide — left unpatched,
+  needs a human decision to migrate to Pod Security Admission/Standards.
+- VERIFIED (repo scan): `charts/three-tier/Chart.yaml` declares `kubeVersion: &quot;&gt;=1.28.0-0 &lt;1.33.0-0&quot;`,
+  which excludes the 1.33 target and will block Helm install/upgrade. Not an apiVersion fix, so left
+  for human review rather than auto-patched.
+- Owners to warn: **unknown** — no CODEOWNERS file was found in this repo (checked `CODEOWNERS`,
+  `.github/CODEOWNERS`, `docs/CODEOWNERS`). 7 namespaces were derived from manifests:
+  default, harness-delegate-ng, harness-preflight, kube-node-lease, kube-public, kube-system, reporting.
+
+## Top blockers (unfixed)
+
+1. PodSecurityPolicy (`policy/v1beta1`) in `podsecuritypolicy.yaml` and `podsecuritypolicy-mysql.yaml` —
+   removed since 1.25, no replacement API, needs human migration decision.
+2. `charts/three-tier/Chart.yaml` kubeVersion cap `&lt;1.33.0-0` blocks install against a 1.33 control
+   plane — needs a manual version bump, human review required.
+
+## Score
+
+- initial: 50 (removed-API deductions capped at 45 across 6 findings; platform-prerequisite deduction 5
+  for the Chart.yaml kubeVersion cap)
+- projected: 80 (after the 5 validated, patched findings; the PSP and kubeVersion findings remain)
+- zone: AMBER — projected ≥ 60, so this needs PR review and merge, not a full RED block.
+
+## Support status (endoflife.date, azure-kubernetes-service)
+
+| Version | Status | Standard end | Extended end |
+|---|---|---|---|
+| 1.32 (current) | EXTENDED | 2026-03-31 | 2027-03-31 |
+| 1.33 (target) | EXTENDED | 2026-07-31 | 2027-07-31 |
+
+Urgency: **MEDIUM** (current version&#x27;s active extended-support window ends 2027-03-31, ~120 days from
+today 2026-12-01 — within 180 days but outside 90). Fees: UNKNOWN (endoflife.date does not publish AKS
+fee data; no other official page was fetched for fees).
+
+## Coverage gaps
+
+None — `_status.json` reports all six cluster-fact files as `ok`, and both the deprecation map and the
+app-repo map were generated successfully from kubernetes.io and the cloned repo respectively.
+
+## Maps used
+
+- Deprecation map: generated from https://kubernetes.io/docs/reference/using-api/deprecation-guide/
+  (37 entries, releases 1.16–1.32).
+- App-repo map: generated from the cloned repo&#x27;s manifests and CODEOWNERS (none found) —
+  repo `k8s-microservices-app`, 7 namespaces.
+
+Plan only — nothing in the live cluster was upgraded, patched, scaled, or restarted.
+</pre>
+<p class=mute>Generated by the Preflight agent. Plan only: nothing was upgraded.</p></body></html>
