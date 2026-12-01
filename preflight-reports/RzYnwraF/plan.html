@@ -1,0 +1,99 @@
+<!doctype html><html><head><meta charset=utf-8><title>Upgrade plan</title><style>body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:2rem auto;max-width:960px;padding:0 1rem;color:#1b1f24}h1{margin-bottom:.2rem}h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top}th{background:#f6f8fa}.mute{color:#6e7781}span[class^=z]{display:inline-block;padding:4px 14px;border-radius:14px;color:#fff;font-weight:700}.zGREEN{background:#1a7f37}.zAMBER{background:#bf8700}.zRED{background:#cf222e}.zNONE{background:#6e7781}pre{background:#f6f8fa;padding:1rem;overflow:auto;white-space:pre-wrap}</style></head><body>
+<h1>Kubernetes upgrade plan: 1.32 to 1.33</h1>
+<p class=mute>Cluster dev-aks | AKS | dev-aks | scan RzYnwraFRUavUYHMZ7pFOQ</p>
+<p><span class=zRED>RED</span> readiness 15 now, 30 after the fixes in the pull request</p>
+<h2>Control plane hops</h2><table><tr><th>To</th><th>Status</th><th>Notes</th><th>Release notes</th></tr><tr><td>1.33</td><td>FLAGGED</td><td>Single control-plane hop (1.32 -&gt; 1.33). Blocked today by the unresolved PodSecurityPolicy removal and the chart kubeVersion caps listed in top_blockers; apply the PR fixes and complete the PSP migration and chart kubeVersion bump before upgrading.</td><td><a href=https://github.com/Azure/AKS/releases>https://github.com/Azure/AKS/releases</a></td></tr></table>
+<h2>Node pool hops</h2><table><tr><th>To</th><th>Notes</th></tr><tr><td>1.33</td><td>AKS node pools may lag the control plane within the documented Kubernetes version-skew policy (kubelet up to 2 minor versions behind kube-apiserver). Only one hop remains between current (1.32) and target (1.33), so the system node pool should be upgraded to 1.33 together with, or immediately after, the control plane.</td></tr></table>
+<h2>Pull requests</h2><table><tr><th>Repo</th><th>Link</th></tr><tr><td>Raised right after this plan was built</td><td>See the pull request that contains this file</td></tr></table>
+<h2>Top blockers</h2><ul><li>PodSecurityPolicy (policy/v1beta1) used in 2 templates has no replacement API; removed in 1.25, blocking the hop to 1.33 until migrated to Pod Security Admission or an admission controller</li><li>three-tier chart and 3 platform add-on charts (external-dns, ingress-nginx, cert-manager) declare kubeVersion &lt;1.33.0-0, blocking install/reconciliation once the control plane is upgraded</li><li>AKS 1.32 standard support ended 2026-03-31; cluster is already running on paid extended support</li><li>coverage gap: Terraform kubernetes_version/cluster_version values not fully enumerated</li><li>coverage gap: cloud IAM / Workload Identity bindings not collected by the read-only scan</li></ul>
+<h2>Score deductions</h2><table><tr><th>Finding</th><th>Points</th><th>Fixed</th></tr><tr><td>batch/v1beta1 CronJob in mysql-backup-cronjob.yaml, removed in 1.25</td><td>15</td><td>yes</td></tr><tr><td>autoscaling/v2beta1 HorizontalPodAutoscaler in backend-hpa.yaml, removed in 1.26</td><td>15</td><td>yes</td></tr><tr><td>autoscaling/v2beta2 HorizontalPodAutoscaler in frontend-hpa.yaml, removed in 1.26</td><td>15</td><td>yes</td></tr><tr><td>policy/v1beta1 PodDisruptionBudget in mysql-pdb.yaml, removed in 1.25</td><td>15</td><td>yes</td></tr><tr><td>policy/v1beta1 PodDisruptionBudget in backend-pdb.yaml, removed in 1.25</td><td>15</td><td>yes</td></tr><tr><td>extensions/v1beta1 Ingress in admin-ingress.yaml, removed in 1.22</td><td>15</td><td>yes</td></tr><tr><td>policy/v1beta1 PodSecurityPolicy in podsecuritypolicy.yaml, removed in 1.25, no replacement API</td><td>15</td><td>no</td></tr><tr><td>policy/v1beta1 PodSecurityPolicy in podsecuritypolicy-mysql.yaml, removed in 1.25, no replacement API</td><td>15</td><td>no</td></tr><tr><td>charts/three-tier/Chart.yaml kubeVersion caps at &lt;1.33.0-0, blocks install on target version</td><td>10</td><td>no</td></tr><tr><td>platform/addons/external-dns/Chart.yaml kubeVersion caps at &lt;1.33.0-0, blocks install on target version</td><td>10</td><td>no</td></tr><tr><td>platform/addons/ingress-nginx/Chart.yaml kubeVersion caps at &lt;1.33.0-0, blocks install on target version</td><td>10</td><td>no</td></tr><tr><td>platform/addons/cert-manager/Chart.yaml kubeVersion caps at &lt;1.33.0-0, blocks install on target version</td><td>10</td><td>no</td></tr><tr><td>coverage gap: Terraform kubernetes_version/cluster_version values not enumerated beyond variable declarations (infra/aks, infra/eks)</td><td>5</td><td>no</td></tr><tr><td>coverage gap: cloud IAM / Azure Workload Identity bindings not collected by the scan; node labels and OS images used as a proxy</td><td>5</td><td>no</td></tr></table>
+<h2>Support status</h2><table><tr><th>Version</th><th>Status</th><th>Standard end</th><th>Extended end</th></tr><tr><td>current</td><td>EXTENDED</td><td>2026-03-31</td><td>2027-03-31</td></tr><tr><td>target</td><td>EXTENDED</td><td>2026-07-31</td><td>2027-07-31</td></tr></table><p>Urgency: CRITICAL</p>
+<h2>Coverage gaps</h2><ul><li>needs scan (read only): Terraform kubernetes_version/cluster_version values in infra/aks and infra/eks were not enumerated beyond the variable/output declarations</li><li>cloud IAM / Azure Workload Identity bindings were not collected by the scan; AKS node labels, runtime and OS image were used as a read-only proxy for platform checks</li></ul>
+<h2>Full plan notes</h2><pre># Kubernetes upgrade plan: 1.32 -&gt; 1.33 (dev-aks / AKS)
+
+Cluster: dev-aks | scan RzYnwraFRUavUYHMZ7pFOQ | Zone: **RED** | Score: 15 now, 30 after the PR fixes
+
+Plan only. Nothing was upgraded, patched, scaled or synced on the live cluster. Cluster facts were
+read from `/harness/preflight/facts/` (collected by a prior read-only scan step); all six fact files
+reported status `ok`.
+
+## Control plane hops (one minor version per hop)
+| To | Status | Notes |
+|---|---|---|
+| 1.33 | FLAGGED | Single hop (1.32.11 observed on both control plane and nodes -&gt; 1.33). Blocked today by the unresolved PodSecurityPolicy removal and chart `kubeVersion` caps below. Release notes: https://github.com/Azure/AKS/releases |
+
+## Node pool hops
+AKS/Kubernetes version-skew policy allows kubelet to run up to 2 minor versions behind kube-apiserver.
+VERIFIED: both `aks-system-*` nodes report kubelet v1.32.11, matching the control plane. Because only
+one hop remains to the target, upgrade the system node pool to 1.33 together with, or immediately
+after, the control plane — there is no skew-policy benefit to deferring it further.
+
+## Platform checks (AKS) — VERIFIED where stated, otherwise ASSUMED
+- Node OS image: Ubuntu 22.04.5 LTS, containerd 1.7.36-5 on both nodes — VERIFIED (nodes.json).
+- Azure Workload Identity / managed identity bindings — ASSUMED compatible; not collected by the
+  read-only scan (no cloud API access permitted). See coverage gaps.
+- kube-system add-ons (coredns, metrics-server, azure-cns, azure-npm, konnectivity-agent, etc.) run
+  AKS-managed `mcr.microsoft.com/oss/v2/...` images — VERIFIED present (addons.json); AKS manages their
+  versions as part of the cluster upgrade, so no separate ordering finding was scored. ASSUMED
+  compatible with 1.33 (not independently confirmed against a compatibility matrix).
+- CRDs: `legacyconfigs.demo.kubepilot.io` still stores `v1alpha1` alongside `v1` (served: `v1` only).
+  Not a removed-API finding (custom CRD, not scored) but worth a storage-version cleanup. Snapshot
+  CRDs (`volumesnapshot*`) are single-version and fine. VERIFIED (crds.json).
+
+## Removed / deprecated APIs found in the cloned repo (k8s-microservices-app)
+Fixed and validated in this PR (apiVersion replaced per the Kubernetes deprecation guide, old string
+confirmed gone, file still well-formed):
+- `charts/three-tier/templates/mysql-backup-cronjob.yaml`: `batch/v1beta1` CronJob -&gt; `batch/v1` (removed 1.25)
+- `charts/three-tier/templates/backend-hpa.yaml`: `autoscaling/v2beta1` HPA -&gt; `autoscaling/v2` (removed 1.26); the
+  `targetAverageUtilization` metric field was also migrated to the `v2` `target.type`/`averageUtilization` shape,
+  since the old field does not exist in the new API.
+- `charts/three-tier/templates/frontend-hpa.yaml`: `autoscaling/v2beta2` HPA -&gt; `autoscaling/v2` (removed 1.26)
+- `charts/three-tier/templates/mysql-pdb.yaml`: `policy/v1beta1` PDB -&gt; `policy/v1` (removed 1.25)
+- `charts/three-tier/templates/backend-pdb.yaml`: `policy/v1beta1` PDB -&gt; `policy/v1` (removed 1.25)
+- `charts/three-tier/templates/admin-ingress.yaml`: `extensions/v1beta1` Ingress -&gt; `networking.k8s.io/v1` (removed 1.22)
+
+Needs human review — not patched (deprecation map gives no replacement, or the fix is not a plain
+apiVersion swap):
+- `charts/three-tier/templates/podsecuritypolicy.yaml` and `podsecuritypolicy-mysql.yaml`: `policy/v1beta1`
+  PodSecurityPolicy, removed in 1.25, **no replacement API**. Must be migrated to Pod Security Admission
+  (namespace labels) or an admission controller (OPA Gatekeeper / Kyverno) before this cluster can move
+  past 1.24 — it is already on 1.32, so this blocks the 1.33 hop today.
+- `charts/three-tier/Chart.yaml`, `platform/addons/external-dns/Chart.yaml`,
+  `platform/addons/ingress-nginx/Chart.yaml`, `platform/addons/cert-manager/Chart.yaml`: each declares
+  `kubeVersion: &quot;&gt;=1.2x.0-0 &lt;1.33.0-0&quot;`, which will refuse to install/reconcile once the control plane
+  reports 1.33. The chart owners need to raise the upper bound and smoke-test on 1.33.
+
+Owners to warn: none could be determined — no `CODEOWNERS` file was found in the repo, so ownership is
+reported as unknown rather than guessed.
+
+## Support status (endoflife.date, azure-kubernetes-service)
+| Version | Status | Standard end | Extended end |
+|---|---|---|---|
+| 1.32 (current) | EXTENDED | 2026-03-31 | 2027-03-31 |
+| 1.33 (target) | EXTENDED | 2026-07-31 | 2027-07-31 |
+
+Urgency: **CRITICAL** — standard support for 1.32 already ended on 2026-03-31 (today is 2026-12-01);
+the cluster is running on paid AKS extended support. Note 1.33&#x27;s standard support also already ended
+(2026-07-31), so upgrading alone does not restore a standard-support window; a further hop will be
+needed later. Fees: UNKNOWN — no official pricing page was fetched, so no fee figure is reported.
+
+## Score
+- initial = 100 - 85 = **15** (RED: removed APIs in repo capped at 45, chart kubeVersion incompatibilities
+  capped at 30, coverage gaps 10)
+- projected (after this PR&#x27;s validated fixes) = 100 - 70 = **30** (remaining: 2 unfixed PodSecurityPolicy
+  findings capped at 45 -&gt; 30 raw, 4 unfixed chart kubeVersion findings capped at 30, coverage gaps 10)
+- zone = RED (projected is below the 60 needed for AMBER)
+
+## Coverage gaps
+- needs scan (read only): Terraform `kubernetes_version`/`cluster_version` values in `infra/aks` and
+  `infra/eks` were not enumerated beyond the variable/output declarations.
+- Cloud IAM / Azure Workload Identity bindings were not collected by the scan; node labels, runtime and
+  OS image were used as a read-only proxy for platform checks, per the read-only rule.
+
+## Maps used
+- Deprecation map: generated from https://kubernetes.io/docs/reference/using-api/deprecation-guide/
+  (configured path `/harness/preflight-config/deprecation-map.json` was not present).
+- App-repo map: generated from manifests and CODEOWNERS in the cloned repo (configured path
+  `/harness/preflight-config/app-repo-map.json` was not present; no CODEOWNERS found, owners unknown).
+</pre>
+<p class=mute>Generated by the Preflight agent. Plan only: nothing was upgraded.</p></body></html>
