@@ -1,0 +1,11 @@
+apiVersion: v2
+name: cert-manager-addon
+description: cert-manager wrapper chart for the dev-aks platform layer
+type: application
+version: 0.3.1
+appVersion: "v1.16.2"
+kubeVersion: ">=1.28.0-0 <1.33.0-0"
+dependencies:
+  - name: cert-manager
+    version: v1.16.2
+    repository: https://charts.jetstack.io
