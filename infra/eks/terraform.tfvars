@@ -19,6 +19,7 @@ node_desired_size = 2
 cluster_admin_arns = {
   harshita = "arn:aws:iam::105673693246:user/Harshita-Agarwal-Avyka"
   pragati  = "arn:aws:iam::105673693246:user/Pragati-Saxena-Avyka"
+  greeshma = "arn:aws:iam::105673693246:user/Greeshma-Gokuldas-Avyka"
 }
 
 # On-Demand node reserved for the Harness delegate (not affected by Spot reclaims).
