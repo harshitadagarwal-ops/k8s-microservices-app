@@ -1,0 +1,82 @@
+<!doctype html><html><head><meta charset=utf-8><title>Upgrade plan</title><style>body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:2rem auto;max-width:960px;padding:0 1rem;color:#1b1f24}h1{margin-bottom:.2rem}h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top}th{background:#f6f8fa}.mute{color:#6e7781}span[class^=z]{display:inline-block;padding:4px 14px;border-radius:14px;color:#fff;font-weight:700}.zGREEN{background:#1a7f37}.zAMBER{background:#bf8700}.zRED{background:#cf222e}.zNONE{background:#6e7781}pre{background:#f6f8fa;padding:1rem;overflow:auto;white-space:pre-wrap}</style></head><body>
+<h1>Kubernetes upgrade plan: 1.32 to 1.37</h1>
+<p class=mute>Cluster dev-aks | AKS | dev-aks | scan aBRKZQODTniMd9lz_AZm1A</p>
+<p><span class=zAMBER>AMBER</span> readiness 45 now, 90 after the fixes in the pull request</p>
+<h2>Control plane hops</h2><table><tr><th>To</th><th>Status</th><th>Notes</th><th>Release notes</th></tr><tr><td>1.33</td><td>FLAGGED</td><td>Chart.yaml kubeVersion caps at &lt;1.33.0-0 (blocks Helm install/upgrade at this version); infra/aks/variables.tf comment says eastus2 needs Premium+AKSLongTermSupport for 1.31-1.33, but defaults are Free/KubernetesOfficial -- verify before this hop</td><td><a href=https://github.com/Azure/AKS/releases>https://github.com/Azure/AKS/releases</a></td></tr><tr><td>1.34</td><td>FLAGGED</td><td>Still blocked by the same Chart.yaml kubeVersion cap until it is widened past 1.33.0-0 (human review)</td><td><a href=https://github.com/Azure/AKS/releases>https://github.com/Azure/AKS/releases</a></td></tr><tr><td>1.35</td><td>FLAGGED</td><td>Still blocked by the same Chart.yaml kubeVersion cap until it is widened past 1.33.0-0 (human review)</td><td><a href=https://github.com/Azure/AKS/releases>https://github.com/Azure/AKS/releases</a></td></tr><tr><td>1.36</td><td>FLAGGED</td><td>Still blocked by the same Chart.yaml kubeVersion cap until it is widened past 1.33.0-0 (human review)</td><td><a href=https://github.com/Azure/AKS/releases>https://github.com/Azure/AKS/releases</a></td></tr><tr><td>1.37</td><td>FLAGGED</td><td>Still blocked by the same Chart.yaml kubeVersion cap until it is widened past 1.33.0-0 (human review)</td><td><a href=https://github.com/Azure/AKS/releases>https://github.com/Azure/AKS/releases</a></td></tr></table>
+<h2>Node pool hops</h2><table><tr><th>To</th><th>Notes</th></tr><tr><td>1.34</td><td>Roll the system node pool to 1.34 at or before control plane reaches 1.35, to stay within a 2-minor version-skew limit (ASSUMED: AKS node pool version-skew policy, not fetched this run).</td></tr><tr><td>1.37</td><td>Final roll to match control plane 1.37 (skew 0). Combined with the 1.34 roll this is 2 node rolls instead of 5, kept inside the assumed 2-minor skew limit at every step.</td></tr></table>
+<h2>Pull requests</h2><table><tr><th>Repo</th><th>Link</th></tr><tr><td>Raised right after this plan was built</td><td>See the pull request that contains this file</td></tr></table>
+<h2>Top blockers</h2><ul><li>platform prerequisite: charts/three-tier/Chart.yaml kubeVersion &#x27;&gt;=1.28.0-0 &lt;1.33.0-0&#x27; blocks Helm from any control-plane hop past 1.32 (needs human review, not an apiVersion swap)</li><li>platform prerequisite: infra/aks/variables.tf defaults sku_tier=Free/support_plan=KubernetesOfficial, which the file&#x27;s own comment says may not satisfy the documented eastus2 requirement of Premium+AKSLongTermSupport for versions 1.31-1.33</li></ul>
+<h2>Score deductions</h2><table><tr><th>Finding</th><th>Points</th><th>Fixed</th></tr><tr><td>removed APIs in use in repo (batch/v1beta1 CronJob, autoscaling/v2beta1 &amp; v2beta2 HPA, policy/v1beta1 PodDisruptionBudget, extensions/v1beta1 &amp; networking.k8s.io/v1beta1 Ingress, rbac.authorization.k8s.io/v1beta1 ClusterRole/ClusterRoleBinding, scheduling.k8s.io/v1beta1 PriorityClass, flowcontrol.apiserver.k8s.io/v1beta3 FlowSchema/PriorityLevelConfiguration -- 9 distinct removed API/kind pairs across 16 files, capped)</td><td>45</td><td>yes</td></tr><tr><td>platform prerequisite: charts/three-tier/Chart.yaml kubeVersion &#x27;&gt;=1.28.0-0 &lt;1.33.0-0&#x27; blocks Helm from any control-plane hop past 1.32 (needs human review, not an apiVersion swap)</td><td>5</td><td>no</td></tr><tr><td>platform prerequisite: infra/aks/variables.tf defaults sku_tier=Free/support_plan=KubernetesOfficial, which the file&#x27;s own comment says may not satisfy the documented eastus2 requirement of Premium+AKSLongTermSupport for versions 1.31-1.33</td><td>5</td><td>no</td></tr></table>
+<h2>Support status</h2><table><tr><th>Version</th><th>Status</th><th>Standard end</th><th>Extended end</th></tr><tr><td>current</td><td>EXTENDED</td><td>2026-03-31</td><td>2027-03-31</td></tr><tr><td>target</td><td>STANDARD</td><td>2027-10-31</td><td>2028-10-31</td></tr></table><p>Urgency: CRITICAL</p>
+<h2>Coverage gaps</h2><ul><li class=mute>None</li></ul>
+<h2>Full plan notes</h2><pre># Kubernetes upgrade plan: 1.32 -&gt; 1.37 (dev-aks, AKS)
+
+Scan `aBRKZQODTniMd9lz_AZm1A`. Plan only: nothing in the cluster was changed.
+
+## Readiness
+
+- initial score: **45** (zone AMBER before the fix PR)
+- projected score: **90** (zone AMBER after the fix PR is merged)
+- zone AMBER: needs PR review and merge before the first hop.
+
+## Score deductions
+
+| Finding | Points | Fixed |
+|---|---|---|
+| 9 distinct removed `apiVersion`/kind pairs across 16 repo files (see PR table) | 45 | yes |
+| `charts/three-tier/Chart.yaml` `kubeVersion` caps at `&lt;1.33.0-0` | 5 | no (human review) |
+| `infra/aks/variables.tf` `sku_tier`/`support_plan` may not match the documented eastus2 LTS requirement for 1.31-1.33 | 5 | no (human review) |
+
+## Control plane hops (one minor per hop)
+
+| To | Status | Notes | Release notes |
+|---|---|---|---|
+| 1.33 | FLAGGED | Chart.yaml kubeVersion cap blocks Helm here; sku_tier/support_plan need verifying for eastus2 LTS | https://github.com/Azure/AKS/releases |
+| 1.34 | FLAGGED | Still blocked by the Chart.yaml cap until widened past `1.33.0-0` | https://github.com/Azure/AKS/releases |
+| 1.35 | FLAGGED | Still blocked by the Chart.yaml cap | https://github.com/Azure/AKS/releases |
+| 1.36 | FLAGGED | Still blocked by the Chart.yaml cap | https://github.com/Azure/AKS/releases |
+| 1.37 | FLAGGED | Still blocked by the Chart.yaml cap | https://github.com/Azure/AKS/releases |
+
+## Node pool hops
+
+Skew limit used: 2 minor versions (**ASSUMED** -- AKS node pool version-skew policy, not fetched this run).
+
+| To | Notes |
+|---|---|
+| 1.34 | Roll the `system` node pool to 1.34 at or before control plane reaches 1.35, to stay within the 2-minor skew limit. |
+| 1.37 | Final roll to match control plane 1.37 (skew 0). 2 node rolls total instead of 5. |
+
+Current nodes (`aks-system-*`) are all at kubelet `v1.32.11`, matching the control plane `v1.32.11` -- **VERIFIED** from the cluster scan, no skew violation today.
+
+## Platform checks (AKS)
+
+- Node OS image `Ubuntu 22.04.5 LTS`, runtime `containerd://1.7.36-5` on both scanned nodes -- **VERIFIED**.
+- `automatic_upgrade_channel = &quot;patch&quot;` in `infra/aks/main.tf`: patch versions auto-upgrade, every minor hop in this plan still needs a manual `kubernetes_version` bump -- **VERIFIED** from the repo.
+- `sku_tier`/`support_plan`: repo comment states eastus2 requires `Premium` + `AKSLongTermSupport` for versions 1.31-1.33, but the variable defaults are `Free` + `KubernetesOfficial`; the comment also says 1.34+ can stay on `Free`/`KubernetesOfficial` -- **VERIFIED** from the repo comment, not cross-checked against the Azure API (read-only, no cloud API access).
+- Cloud API access (IRSA/Pod Identity equivalents, quota, regional capacity) was not queried -- **ASSUMED** adequate, not verified live.
+
+## Support status (endoflife.date, azure-kubernetes-service)
+
+| Version | Status | Standard end | Extended end |
+|---|---|---|---|
+| 1.32 (current) | EXTENDED | 2026-03-31 | 2027-03-31 |
+| 1.37 (target) | STANDARD | 2027-10-31 | 2028-10-31 |
+
+Urgency: **CRITICAL** -- standard AKS support for 1.32 ended 2026-03-31 (today is 2026-12-02); the cluster is running on paid extended support until 2027-03-31. Monthly fees: UNKNOWN (not stated on a fetched official page).
+
+## Risk narrative
+
+- The 16-file API fix in the PR is mechanical (apiVersion swap only) and low risk -- **VERIFIED** against the Kubernetes deprecation guide.
+- The Chart.yaml `kubeVersion` cap and the AKS tier/support-plan question are **not** fixed by this PR: they need a human to pick new values, which this agent will not guess.
+- `flowcontrol.apiserver.k8s.io/v1beta3` in `platform/legacy/batch-flowschema.yaml` was already removed as of 1.32 (the current version) -- this file is not referenced by any Argo CD Application in `gitops/dev-aks/apps.yaml` or `argocd/dev-aks/apps.yaml` (only `platform/flowcontrol/overlays/dev-aks` and `platform/overlays/dev-aks` are), so it is **ASSUMED** not live, but it is fixed anyway since it is in the cloned repo.
+- `gitops/dev-aks/apps.yaml` pins `cert-manager` to `v1.16.2` and `ingress-nginx` to `4.11.3`, and `platform/argocd-install/kustomization.yaml` pins Argo CD to `v2.14.0`. No compatibility deduction was taken for these because compatibility with 1.37 was not verified against release notes (out of scope for this run) -- flagging for human review ahead of the later hops.
+
+## Owners to warn
+
+No `CODEOWNERS` file was found in the repo, so per-namespace owners are **unknown** (not guessed). Namespaces seen in the repo manifests: `demo` (via Helm `namespace:` values, not static YAML), plus the cluster-scanned namespaces `default, harness-delegate-ng, harness-preflight, kube-node-lease, kube-public, kube-system, reporting`.
+
+## Coverage gaps
+
+None. All cluster fact files (`cluster_version`, `nodes`, `deprecated_apis`, `addons`, `crds`, `namespaces`) read `status: ok`. The deprecation map was fetched live from kubernetes.io and the app-repo map was derived from the cloned repo (no configured map files were present at `DEPRECATION_MAP_PATH` / `APP_REPO_MAP_PATH`).
+</pre>
+<p class=mute>Generated by the Preflight agent. Plan only: nothing was upgraded.</p></body></html>
