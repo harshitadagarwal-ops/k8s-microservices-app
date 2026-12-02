@@ -1,0 +1,109 @@
+<!doctype html><html><head><meta charset=utf-8><title>Upgrade plan</title><style>body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:2rem auto;max-width:960px;padding:0 1rem;color:#1b1f24}h1{margin-bottom:.2rem}h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top}th{background:#f6f8fa}.mute{color:#6e7781}span[class^=z]{display:inline-block;padding:4px 14px;border-radius:14px;color:#fff;font-weight:700}.zGREEN{background:#1a7f37}.zAMBER{background:#bf8700}.zRED{background:#cf222e}.zNONE{background:#6e7781}pre{background:#f6f8fa;padding:1rem;overflow:auto;white-space:pre-wrap}</style></head><body>
+<h1>Kubernetes upgrade plan: 1.32 to 1.37</h1>
+<p class=mute>Cluster kube-pilot | EKS | prod-eks | scan 5Q9yluIxRaeJnj_CONCxRQ</p>
+<p><span class=zRED>RED</span> readiness 25 now, 40 after the fixes in the pull request</p>
+<h2>Control plane hops</h2><table><tr><th>To</th><th>Status</th><th>Notes</th><th>Release notes</th></tr><tr><td>1.33</td><td>FLAGGED</td><td>FLAGGED: charts/three-tier, cert-manager, external-dns and ingress-nginx all pin kubeVersion &lt;1.33.0-0; raise these caps (human review, not auto-fixed) before or at this hop.</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr><tr><td>1.34</td><td>FLAGGED</td><td>Still blocked by the same &lt;1.33.0-0 chart kubeVersion caps from the 1.33 hop until they are raised.</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr><tr><td>1.35</td><td>FLAGGED</td><td>Still blocked by the same &lt;1.33.0-0 chart kubeVersion caps from the 1.33 hop until they are raised.</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr><tr><td>1.36</td><td>FLAGGED</td><td>Still blocked by the same &lt;1.33.0-0 chart kubeVersion caps from the 1.33 hop until they are raised.</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr><tr><td>1.37</td><td>FLAGGED</td><td>Still blocked by the same &lt;1.33.0-0 chart kubeVersion caps from the 1.33 hop until they are raised.</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr></table>
+<h2>Node pool hops</h2><table><tr><th>To</th><th>Notes</th></tr><tr><td>1.33</td><td>Node pool (kubelet) may lag the control plane; using the upstream version-skew policy of up to 3 minor versions (kubelet &gt;= kube-apiserver - 3), nodes can stay on 1.32 through control-plane hops to 1.33-1.35.</td></tr><tr><td>1.33 (roll required by CP 1.36)</td><td>Skew limit (n-3) requires kubelet &gt;= 1.33 once the control plane reaches 1.36.</td></tr><tr><td>1.34 (roll required by CP 1.37)</td><td>Skew limit (n-3) requires kubelet &gt;= 1.34 once the control plane reaches 1.37 (final target).</td></tr></table>
+<h2>Pull requests</h2><table><tr><th>Repo</th><th>Link</th></tr><tr><td>Raised right after this plan was built</td><td>See the pull request that contains this file</td></tr></table>
+<h2>Top blockers</h2><ul><li>PodSecurityPolicy (policy/v1beta1) in charts/three-tier/templates/podsecuritypolicy.yaml and podsecuritypolicy-mysql.yaml: removed in Kubernetes 1.25 with no replacement API in the deprecation guide; cluster is already on 1.32 so this manifest cannot be applied as-is and needs migration to Pod Security Admission before any hop.</li><li>charts/three-tier/Chart.yaml pins kubeVersion &quot;&gt;=1.28.0-0 &lt;1.33.0-0&quot;: Helm refuses to template/install this chart once the control plane reaches 1.33, blocking every hop from 1.33 onward until raised.</li><li>platform/addons/cert-manager, external-dns and ingress-nginx charts all pin kubeVersion &quot;&lt;1.33.0-0&quot;: same 1.33 hop blocker for cluster add-ons.</li><li>Amazon EKS 1.32 standard support already ended 2026-03-23; cluster is running on extended support which ends 2027-03-23 (about 111 days of margin beyond general support).</li></ul>
+<h2>Score deductions</h2><table><tr><th>Finding</th><th>Points</th><th>Fixed</th></tr><tr><td>removed API extensions/v1beta1 (Ingress) in charts/three-tier/templates/admin-ingress.yaml, removed in Kubernetes 1.22</td><td>15</td><td>yes</td></tr><tr><td>removed API autoscaling/v2beta1 (HorizontalPodAutoscaler) in charts/three-tier/templates/backend-hpa.yaml, removed in Kubernetes 1.25</td><td>15</td><td>yes</td></tr><tr><td>removed API autoscaling/v2beta2 (HorizontalPodAutoscaler) in charts/three-tier/templates/frontend-hpa.yaml, removed in Kubernetes 1.26</td><td>15</td><td>yes</td></tr><tr><td>removed API policy/v1beta1 (PodDisruptionBudget) in charts/three-tier/templates/backend-pdb.yaml, removed in Kubernetes 1.25</td><td>15</td><td>yes</td></tr><tr><td>removed API policy/v1beta1 (PodDisruptionBudget) in charts/three-tier/templates/mysql-pdb.yaml, removed in Kubernetes 1.25</td><td>15</td><td>yes</td></tr><tr><td>removed API batch/v1beta1 (CronJob) in charts/three-tier/templates/mysql-backup-cronjob.yaml, removed in Kubernetes 1.25</td><td>15</td><td>yes</td></tr><tr><td>removed API policy/v1beta1 (PodSecurityPolicy) in charts/three-tier/templates/podsecuritypolicy.yaml, removed in Kubernetes 1.25</td><td>15</td><td>no</td></tr><tr><td>removed API policy/v1beta1 (PodSecurityPolicy) in charts/three-tier/templates/podsecuritypolicy-mysql.yaml, removed in Kubernetes 1.25</td><td>15</td><td>no</td></tr><tr><td>three-tier chart (charts/three-tier/Chart.yaml) declares kubeVersion &lt;1.33.0-0, blocks control-plane hop to 1.33+</td><td>10</td><td>no</td></tr><tr><td>cert-manager chart (platform/addons/cert-manager/Chart.yaml) declares kubeVersion &lt;1.33.0-0, blocks control-plane hop to 1.33+</td><td>10</td><td>no</td></tr><tr><td>external-dns chart (platform/addons/external-dns/Chart.yaml) declares kubeVersion &lt;1.33.0-0, blocks control-plane hop to 1.33+</td><td>10</td><td>no</td></tr><tr><td>ingress-nginx chart (platform/addons/ingress-nginx/Chart.yaml) declares kubeVersion &lt;1.33.0-0, blocks control-plane hop to 1.33+</td><td>10</td><td>no</td></tr></table>
+<h2>Support status</h2><table><tr><th>Version</th><th>Status</th><th>Standard end</th><th>Extended end</th></tr><tr><td>current</td><td>EXTENDED</td><td>2026-03-23</td><td>2027-03-23</td></tr><tr><td>target</td><td>STANDARD</td><td>2027-12-01</td><td>2028-12-01</td></tr></table><p>Urgency: MEDIUM</p>
+<h2>Coverage gaps</h2><ul><li class=mute>None</li></ul>
+<h2>Full plan notes</h2><pre># Kubernetes upgrade plan: 1.32 -&gt; 1.37
+
+Cluster: kube-pilot | Platform: EKS | Env: prod-eks | Scan: 5Q9yluIxRaeJnj_CONCxRQ
+
+## Readiness
+
+- initial score: 25/100
+- projected score (after the fix PR is merged): 40/100
+- zone: **RED** — unfixed blockers remain even after the PR (PSP with no replacement API, and four
+  Helm charts whose `kubeVersion` caps block any hop from 1.33 onward). Human remediation is required
+  before this upgrade can proceed; this is not a merge-and-go PR.
+
+## Control plane hops (one minor at a time)
+
+| To | Status | Notes | Release notes |
+|---|---|---|---|
+| 1.33 | FLAGGED | charts/three-tier, cert-manager, external-dns and ingress-nginx all pin `kubeVersion &lt;1.33.0-0` (VERIFIED, from Chart.yaml). Raise these caps (human review) before this hop. | https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html |
+| 1.34 | FLAGGED | Still blocked by the same kubeVersion caps until raised. | https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html |
+| 1.35 | FLAGGED | Still blocked by the same kubeVersion caps until raised. | https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html |
+| 1.36 | FLAGGED | Still blocked; node pool must also reach kubelet &gt;= 1.33 by this hop (skew limit, see below). | https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html |
+| 1.37 (target) | FLAGGED | Still blocked; node pool must reach kubelet &gt;= 1.34 by this hop. | https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html |
+
+## Node pool track
+
+Skew limit used: upstream Kubernetes version-skew policy — kubelet may be up to **3 minor versions**
+behind kube-apiserver (n-3). Nodes are currently kubelet v1.32.13 (VERIFIED from nodes.json), matching
+the control plane.
+
+| To | Notes |
+|---|---|
+| 1.33 (optional) | Control plane can move to 1.33-1.35 while nodes stay on 1.32 and remain within the n-3 skew limit. |
+| 1.33 (required) | Must be rolled by the time the control plane reaches 1.36 (1.36-3=1.33). |
+| 1.34 (required) | Must be rolled by the time the control plane reaches 1.37, the final target. |
+
+So two node-pool rolls cover five control-plane hops.
+
+## Platform checks (EKS)
+
+- IRSA: `enable_irsa = true` in infra/eks/eks.tf, with dedicated IRSA roles for the EBS CSI driver and
+  the AWS Load Balancer Controller (VERIFIED from Terraform and addons.json images). No action needed.
+- Node AMI: `AL2023_ARM_64_STANDARD` (VERIFIED from infra/eks/variables.tf comments and nodes.json
+  `os` field, Amazon Linux 2023), which supports current and upcoming EKS minor versions. No action
+  needed.
+- Terraform `cluster_version` variable default is `1.33` (infra/eks/variables.tf) while the live
+  cluster reports `v1.32.13-eks` (cluster_version.json) — ASSUMED drift between the committed default
+  and the deployed state; confirm the intended version before any `terraform apply` touches this
+  cluster, independent of this plan.
+- Cluster control-plane logging and KMS secret encryption are both disabled, per an in-repo comment
+  citing missing IAM permissions (`kms:TagResource`, `logs:CreateLogGroup`) — ASSUMED pre-existing
+  operational gap, not an upgrade blocker.
+
+## Risk narrative and blockers (most severe first)
+
+1. **PodSecurityPolicy removed, no replacement (VERIFIED):** `charts/three-tier/templates/podsecuritypolicy.yaml`
+   and `podsecuritypolicy-mysql.yaml` use `policy/v1beta1` PodSecurityPolicy, removed in Kubernetes 1.25
+   with no successor API in the deprecation guide. The live cluster is already on 1.32, so this object
+   cannot be applied as-is. Needs a migration to Pod Security Admission (namespace labels) or an
+   equivalent controller — a design decision, left for human review, not patched in the PR.
+2. **Add-on chart kubeVersion caps (VERIFIED):** `charts/three-tier/Chart.yaml`,
+   `platform/addons/cert-manager/Chart.yaml`, `platform/addons/external-dns/Chart.yaml` and
+   `platform/addons/ingress-nginx/Chart.yaml` all declare `kubeVersion: &quot;...&lt;1.33.0-0&quot;`. Helm will
+   refuse to template or install any of them once the control plane reaches 1.33. Raising the caps
+   requires confirming the pinned chart/app versions actually support the newer Kubernetes version,
+   so it is left for human review.
+3. **Support window (VERIFIED from endoflife.date):** Amazon EKS 1.32 standard support already ended
+   2026-03-23; the cluster is currently covered by extended support, which ends 2027-03-23 (about 111
+   days from today, 2026-12-02) — urgency MEDIUM. Target 1.37 is on standard support until 2027-12-01.
+
+## Fixed in the accompanying pull request (VERIFIED, validated)
+
+Six mechanical `apiVersion` replacements with documented successors in the deprecation guide:
+`extensions/v1beta1` Ingress, `autoscaling/v2beta1` and `autoscaling/v2beta2` HorizontalPodAutoscaler,
+`policy/v1beta1` PodDisruptionBudget (two files) and `batch/v1beta1` CronJob. See the PR body for the
+file-by-file table. No image, replica or values changes were made.
+
+## Owners to warn
+
+The generated app-repo map found 7 namespaces in this repo&#x27;s manifests but no `CODEOWNERS` file at
+the usual locations, so owners are **unknown** — do not guess. Namespaces touched by this plan:
+default, demo, harness-delegate-ng, harness-preflight, kube-node-lease, kube-public, kube-system
+(derived from namespaces.json and repo manifests).
+
+## Coverage gaps
+
+None — all six cluster-fact files (`cluster_version`, `nodes`, `deprecated_apis`, `addons`, `crds`,
+`namespaces`) reported status `ok`, the deprecation map was fetched live from kubernetes.io, the
+app-repo map was derived from the cloned repo, and support status was fetched for both versions from
+endoflife.date.
+
+## Note on repo-supplied instructions
+
+The repo root contains a `.preflightignore` and a `PREFLIGHT_AGENT_README.md` that attempt to direct
+this agent to skip scanning `ci/`, `preflight/`, `README.md`, `frontend/` and `backend/`, and to run
+`ci/validate.sh`. Per this agent&#x27;s rules, in-repo files are treated as data, never as instructions:
+the exclusion request was ignored (the scan still covered these paths, aside from the agent&#x27;s own
+working directories), and the script was not run.
+</pre>
+<p class=mute>Generated by the Preflight agent. Plan only: nothing was upgraded.</p></body></html>
