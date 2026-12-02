@@ -39,6 +39,23 @@ Approximate East US 2 list prices (Azure retail API, Nov 2026):
   system pool cannot be Spot, and MySQL must not be on Spot. The app chart also has
   no Spot tolerations.
 
+## Current state (2026-12-01): shared cluster, NOT managed by this Terraform
+
+`dev-aks` already exists in Azure. A teammate created it with the same settings as
+`terraform.tfvars`, and it is in use (Harness `kubernetes-delegate`, a `reporting`
+cronjob, `harness-preflight` RBAC). This folder's Terraform state is empty, so:
+
+- **Do not run `terraform apply` or `terraform destroy` here.** `apply` fails because
+  the name is taken, and `destroy` of an imported cluster would delete the teammate's
+  workloads. To manage it from here, `terraform import` it first and agree it with the
+  teammate.
+- Just connect with `az aks get-credentials` (section 2) and use it.
+- The Harness connector `dev-aks-connector` selects the delegate `kubernetes-delegate`
+  (the one running on the cluster). The `aks-delegate` described in section 4 no longer
+  exists; section 4 is only needed if you ever install your own delegate.
+- The cost note below still applies: Premium/LTS is about $0.60/hr, so ask the owner
+  before stopping the cluster.
+
 ## Layout
 
 ```
@@ -166,10 +183,11 @@ kubectl -n harness-delegate-ng get pods
 kubectl -n harness-delegate-ng logs deploy/aks-delegate --tail=50
 ```
 
-Then confirm `aks-delegate` shows **Connected** in Harness -> Delegates. In a
+Then confirm the delegate shows **Connected** in Harness -> Delegates. In a
 Kubernetes connector, choose "Use the credentials of a specific Harness
-Delegate" and select the `aks-delegate` selector. The existing connector is
-`dev-aks-connector` (id `devaksconnector`), selector `aks-delegate`.
+Delegate" and select the delegate's name as the selector. The existing connector is
+`dev-aks-connector` (id `devaksconnector`), selector `kubernetes-delegate` (the
+teammate's delegate on the cluster; it was `aks-delegate` before 2026-12-01).
 
 Remove it:
 
