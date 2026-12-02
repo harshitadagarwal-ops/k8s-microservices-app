@@ -1,6 +1,18 @@
 # A Namespace logically groups all resources for this demo.
 # Everything below lives in the "demo" namespace.
+#
+# Pod Security Admission replaces the removed PodSecurityPolicy API (policy/v1beta1,
+# removed in Kubernetes 1.25, no replacement API). Pods that violate "baseline" are
+# rejected; "restricted" violations only warn and are audited, so the app keeps
+# running while it is hardened (MySQL runs as root today).
 apiVersion: v1
 kind: Namespace
 metadata:
   name: demo
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest

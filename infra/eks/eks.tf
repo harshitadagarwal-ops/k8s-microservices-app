@@ -46,11 +46,21 @@ module "eks" {
     }
   }
 
+  # Versions are pinned per Kubernetes minor from addons.tf (verified against
+  # `aws eks describe-addon-versions`), so each control-plane hop moves the add-ons
+  # with it instead of floating.
   cluster_addons = {
-    coredns    = {}
-    kube-proxy = {}
-    vpc-cni    = {}
+    coredns = {
+      addon_version = local.addon_versions_for_cluster["coredns"]
+    }
+    kube-proxy = {
+      addon_version = local.addon_versions_for_cluster["kube-proxy"]
+    }
+    vpc-cni = {
+      addon_version = local.addon_versions_for_cluster["vpc-cni"]
+    }
     aws-ebs-csi-driver = {
+      addon_version            = local.addon_versions_for_cluster["aws-ebs-csi-driver"]
       service_account_role_arn = module.ebs_csi_irsa.iam_role_arn
     }
   }
