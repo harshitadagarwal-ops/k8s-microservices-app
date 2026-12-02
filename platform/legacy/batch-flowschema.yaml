@@ -1,0 +1,36 @@
+apiVersion: flowcontrol.apiserver.k8s.io/v1beta3
+kind: PriorityLevelConfiguration
+metadata:
+  name: legacy-batch
+spec:
+  type: Limited
+  limited:
+    nominalConcurrencyShares: 5
+    limitResponse:
+      type: Queue
+      queuing:
+        queues: 16
+        handSize: 4
+        queueLengthLimit: 50
+---
+apiVersion: flowcontrol.apiserver.k8s.io/v1beta3
+kind: FlowSchema
+metadata:
+  name: legacy-batch
+spec:
+  priorityLevelConfiguration:
+    name: legacy-batch
+  matchingPrecedence: 2000
+  distinguisherMethod:
+    type: ByUser
+  rules:
+    - subjects:
+        - kind: ServiceAccount
+          serviceAccount:
+            name: legacy-reader
+            namespace: legacy-apps
+      resourceRules:
+        - verbs: ["list", "get"]
+          apiGroups: [""]
+          resources: ["pods"]
+          namespaces: ["*"]

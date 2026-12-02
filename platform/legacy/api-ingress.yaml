@@ -1,0 +1,17 @@
+apiVersion: networking.k8s.io/v1beta1
+kind: Ingress
+metadata:
+  name: api-gateway
+  namespace: legacy-apps
+  annotations:
+    kubernetes.io/ingress.class: alb
+    alb.ingress.kubernetes.io/scheme: internet-facing
+spec:
+  rules:
+    - host: api.legacy.example.com
+      http:
+        paths:
+          - path: /
+            backend:
+              serviceName: api
+              servicePort: 8080
