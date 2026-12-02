@@ -1,0 +1,61 @@
+<!doctype html><html><head><meta charset=utf-8><title>Upgrade plan</title><style>body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:2rem auto;max-width:960px;padding:0 1rem;color:#1b1f24}h1{margin-bottom:.2rem}h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top}th{background:#f6f8fa}.mute{color:#6e7781}span[class^=z]{display:inline-block;padding:4px 14px;border-radius:14px;color:#fff;font-weight:700}.zGREEN{background:#1a7f37}.zAMBER{background:#bf8700}.zRED{background:#cf222e}.zNONE{background:#6e7781}pre{background:#f6f8fa;padding:1rem;overflow:auto;white-space:pre-wrap}</style></head><body>
+<h1>Kubernetes upgrade plan: 1.32 to 1.37</h1>
+<p class=mute>Cluster kube-pilot | EKS | prod-eks | scan bE8NTNfUSKClDvzIaIbg5A</p>
+<p><span class=zAMBER>AMBER</span> readiness 55 now, 70 after the fixes in the pull request</p>
+<h2>Control plane hops</h2><table><tr><th>To</th><th>Status</th><th>Notes</th><th>Release notes</th></tr><tr><td>1.33</td><td>FLAGGED</td><td>standard control-plane hop; merge the apiVersion fixes in this PR first — the chart still has 2 PodSecurityPolicy manifests (no replacement, policy/v1beta1) that are already unusable on the current 1.32 control plane and must be migrated to Pod Security Admission or an admission controller (e.g. OPA Gatekeeper/Kyverno) before this chart is applied again</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr><tr><td>1.34</td><td>OK</td><td>standard control-plane hop</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr><tr><td>1.35</td><td>OK</td><td>standard control-plane hop</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr><tr><td>1.36</td><td>OK</td><td>standard control-plane hop</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr><tr><td>1.37</td><td>OK</td><td>standard control-plane hop</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr></table>
+<h2>Node pool hops</h2><table><tr><th>To</th><th>Notes</th></tr><tr><td>1.32</td><td>starting point, in sync with the control plane (skew 0). Skew limit used: kubelet may lag the control plane by up to 3 minor versions (n-3, ASSUMED from the general Kubernetes version-skew policy, not fetched this run).</td></tr><tr><td>1.34</td><td>roll node pools (general + delegate AMI/kubelet bump) once the control plane reaches 1.35, to stay within the n-3 skew limit</td></tr><tr><td>1.36</td><td>roll node pools again before the final control-plane hop so skew never exceeds the limit</td></tr><tr><td>1.37</td><td>final node pool roll, matches the target control-plane version</td></tr></table>
+<h2>Pull requests</h2><table><tr><th>Repo</th><th>Link</th></tr><tr><td>Raised right after this plan was built</td><td>See the pull request that contains this file</td></tr></table>
+<h2>Top blockers</h2><ul><li>policy/v1beta1 PodSecurityPolicy in charts/three-tier/templates/podsecuritypolicy-mysql.yaml: removed in Kubernetes 1.25 with no replacement API (PodSecurityPolicy has no direct successor) — already unusable on the current 1.32 control plane, needs a Pod Security Admission/OPA Gatekeeper migration before this chart can be applied</li><li>policy/v1beta1 PodSecurityPolicy in charts/three-tier/templates/podsecuritypolicy.yaml: removed in Kubernetes 1.25 with no replacement API (PodSecurityPolicy has no direct successor) — already unusable on the current 1.32 control plane, needs a Pod Security Admission/OPA Gatekeeper migration before this chart can be applied</li></ul>
+<h2>Score deductions</h2><table><tr><th>Finding</th><th>Points</th><th>Fixed</th></tr><tr><td>removed API extensions/v1beta1 (Ingress) in charts/three-tier/templates/admin-ingress.yaml (removed in 1.22)</td><td>15</td><td>yes</td></tr><tr><td>removed API autoscaling/v2beta1 (HorizontalPodAutoscaler) in charts/three-tier/templates/backend-hpa.yaml (removed in 1.25)</td><td>15</td><td>yes</td></tr><tr><td>removed API policy/v1beta1 (PodDisruptionBudget) in charts/three-tier/templates/backend-pdb.yaml (removed in 1.25)</td><td>15</td><td>yes</td></tr><tr><td>removed API autoscaling/v2beta2 (HorizontalPodAutoscaler) in charts/three-tier/templates/frontend-hpa.yaml (removed in 1.26)</td><td>15</td><td>yes</td></tr><tr><td>removed API batch/v1beta1 (CronJob) in charts/three-tier/templates/mysql-backup-cronjob.yaml (removed in 1.25)</td><td>15</td><td>yes</td></tr><tr><td>removed API policy/v1beta1 (PodDisruptionBudget) in charts/three-tier/templates/mysql-pdb.yaml (removed in 1.25)</td><td>15</td><td>yes</td></tr><tr><td>removed API policy/v1beta1 (PodSecurityPolicy) in charts/three-tier/templates/podsecuritypolicy-mysql.yaml (removed in 1.25)</td><td>15</td><td>no</td></tr><tr><td>removed API policy/v1beta1 (PodSecurityPolicy) in charts/three-tier/templates/podsecuritypolicy.yaml (removed in 1.25)</td><td>15</td><td>no</td></tr></table>
+<h2>Support status</h2><table><tr><th>Version</th><th>Status</th><th>Standard end</th><th>Extended end</th></tr><tr><td>current</td><td>EXTENDED</td><td>2026-03-23</td><td>2027-03-23</td></tr><tr><td>target</td><td>STANDARD</td><td>2027-12-01</td><td>2028-12-01</td></tr></table><p>Urgency: MEDIUM</p>
+<h2>Coverage gaps</h2><ul><li class=mute>None</li></ul>
+<h2>Full plan notes</h2><pre># Kubernetes upgrade plan: 1.32 -&gt; 1.37
+
+Cluster `kube-pilot` (EKS, prod-eks), scan `bE8NTNfUSKClDvzIaIbg5A`.
+
+**Readiness: AMBER** — initial score 55/100, projected 70/100 after the fixes in the pull request.
+
+## Control plane hops (one minor per hop)
+- -&gt; **1.33** [FLAGGED]: standard control-plane hop; merge the apiVersion fixes in this PR first — the chart still has 2 PodSecurityPolicy manifests (no replacement, policy/v1beta1) that are already unusable on the current 1.32 control plane and must be migrated to Pod Security Admission or an admission controller (e.g. OPA Gatekeeper/Kyverno) before this chart is applied again
+  Release notes: https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html
+- -&gt; **1.34** [OK]: standard control-plane hop
+  Release notes: https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html
+- -&gt; **1.35** [OK]: standard control-plane hop
+  Release notes: https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html
+- -&gt; **1.36** [OK]: standard control-plane hop
+  Release notes: https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html
+- -&gt; **1.37** [OK]: standard control-plane hop
+  Release notes: https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html
+
+## Node pool hops (kubelet version-skew limited, n-3 ASSUMED)
+- -&gt; **1.32**: starting point, in sync with the control plane (skew 0). Skew limit used: kubelet may lag the control plane by up to 3 minor versions (n-3, ASSUMED from the general Kubernetes version-skew policy, not fetched this run).
+- -&gt; **1.34**: roll node pools (general + delegate AMI/kubelet bump) once the control plane reaches 1.35, to stay within the n-3 skew limit
+- -&gt; **1.36**: roll node pools again before the final control-plane hop so skew never exceeds the limit
+- -&gt; **1.37**: final node pool roll, matches the target control-plane version
+
+## Platform checks (EKS) — VERIFIED from scanned facts, else ASSUMED
+- VERIFIED: IRSA is enabled for the cluster (infra/eks/eks.tf `enable_irsa = true`) and the EBS CSI driver add-on uses an IRSA role; no EKS Pod Identity associations found in Terraform.
+- VERIFIED: node pools use AL2023 (general + delegate), arm64 (Graviton); kubelet v1.32.13 matches the control plane, so there is no skew violation today.
+- ASSUMED: add-on images (aws-load-balancer-controller v2.8.1, coredns v1.11.4, ebs-csi-driver v1.69.0, VPC CNI v1.22.4, kube-proxy v1.32.13) were only read from the cluster; their compatibility with 1.33-1.37 was not checked against AWS release notes in this run (out of scope — no cloud API or release-note fetch was performed), so verify each against the EKS add-on version matrix before every hop.
+- ASSUMED: kubelet/control-plane version-skew limit used for the node-hop plan is n-3 (standard Kubernetes policy), not fetched this run.
+
+## Risk narrative
+- VERIFIED (repo scan): 8 removed Kubernetes APIs are still referenced in `charts/three-tier/templates/` — all removed at or before 1.32, so they are already unusable on the *current* control plane, not just a future blocker.
+- 6 of 8 were patched in this PR (apiVersion swapped to the documented replacement; validated that the old apiVersion is gone and the templates still parse). 2 are `PodSecurityPolicy` (`policy/v1beta1`), which has no replacement API and needs a human migration to Pod Security Admission or an admission controller (e.g. Kyverno/OPA Gatekeeper).
+- ASSUMED/flagged: the Ingress fix (`admin-ingress.yaml`) and the backend HPA fix (`backend-hpa.yaml`) only swap `apiVersion` as scoped; their field bodies (`serviceName`/`servicePort`, `targetAverageUtilization`) still use the old API&#x27;s field names and need a follow-up structural edit before `networking.k8s.io/v1` / `autoscaling/v2` will accept them.
+- VERIFIED (endoflife.date): EKS 1.32 is in EXTENDED support (standard support ended 2026-03-23, extended support ends 2027-03-23). EKS 1.37 is in STANDARD support (ends 2027-12-01, extended support ends 2028-12-01). Urgency: **MEDIUM**.
+
+## Owners to warn (namespaces found in the cloned repo&#x27;s manifests)
+- `argocd` (repo k8s-microservices-app, files: argocd/dev-aks/apps.yaml, argocd/onprem/apps.yaml, argocd/prod-eks/apps.yaml) — owners: unknown
+- `demo` (repo k8s-microservices-app, files: argocd/dev-aks/apps.yaml, argocd/onprem/apps.yaml, argocd/prod-eks/apps.yaml) — owners: unknown
+- `default` (repo k8s-microservices-app, files: argocd/dev-aks/apps.yaml, argocd/onprem/apps.yaml, argocd/prod-eks/apps.yaml) — owners: unknown
+- `cert-manager` (repo k8s-microservices-app, files: argocd/dev-aks/apps.yaml, argocd/onprem/apps.yaml, argocd/prod-eks/apps.yaml) — owners: unknown
+- `ingress-nginx` (repo k8s-microservices-app, files: argocd/dev-aks/apps.yaml, argocd/onprem/apps.yaml, argocd/prod-eks/apps.yaml) — owners: unknown
+- `harness-preflight` (repo k8s-microservices-app, files: evals/harness/judge_test_pipeline.yaml, harness-backups/K8sPreflightAgentPipelineKubePilot.before-fee-removal.yaml, harness-backups/PreflightAgentPipelineKubePilot.before-fee-removal.yaml) — owners: unknown
+- `reporting` (repo k8s-microservices-app, files: gitops/onprem/apps.yaml, platform/flowcontrol/base/flowschema.yaml, platform/service-inventory/base/kustomization.yaml) — owners: unknown
+
+## Coverage gaps
+- none — all 6 cluster fact files were collected `ok`, and both the deprecation map and app-repo map were generated successfully since no configured map files existed at the configured paths.
+
+_Plan only: nothing was upgraded, no cluster writes were made._</pre>
+<p class=mute>Generated by the Preflight agent. Plan only: nothing was upgraded.</p></body></html>
