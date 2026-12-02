@@ -38,6 +38,3 @@ ingress:
   admin:
     enabled: true
     host: admin.three-tier.dev.example.com
-
-podSecurityPolicy:
-  enabled: true
