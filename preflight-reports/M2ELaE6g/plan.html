@@ -1,0 +1,74 @@
+<!doctype html><html><head><meta charset=utf-8><title>Upgrade plan</title><style>body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:2rem auto;max-width:960px;padding:0 1rem;color:#1b1f24}h1{margin-bottom:.2rem}h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top}th{background:#f6f8fa}.mute{color:#6e7781}span[class^=z]{display:inline-block;padding:4px 14px;border-radius:14px;color:#fff;font-weight:700}.zGREEN{background:#1a7f37}.zAMBER{background:#bf8700}.zRED{background:#cf222e}.zNONE{background:#6e7781}pre{background:#f6f8fa;padding:1rem;overflow:auto;white-space:pre-wrap}</style></head><body>
+<h1>Kubernetes upgrade plan: 1.32 to 1.37</h1>
+<p class=mute>Cluster kube-pilot | EKS | prod-eks | scan M2ELaE6gSD6oraCCIMTx5g</p>
+<p><span class=zAMBER>AMBER</span> readiness 52 now, 97 after the fixes in the pull request</p>
+<h2>Control plane hops</h2><table><tr><th>To</th><th>Status</th><th>Notes</th><th>Release notes</th></tr><tr><td>1.33</td><td>OK</td><td>CoreDNS bumps to v1.12.4-eksbuild.82 in the same terraform apply (infra/eks/addons.tf); vpc-cni v1.22.4-eksbuild.14 and aws-ebs-csi-driver v1.69.0-eksbuild.1 unchanged. Merge the removed-API fixes in the companion PR before any Argo CD sync is attempted, since several of them (e.g. flowcontrol.apiserver.k8s.io/v1beta3) are already removed at the current 1.32 control plane.</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr><tr><td>1.34</td><td>OK</td><td>CoreDNS stays v1.12.4-eksbuild.82 (no addon bump this hop); kube-proxy bumps to v1.34.6-eksbuild.69 (infra/eks/addons.tf).</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr><tr><td>1.35</td><td>OK</td><td>CoreDNS bumps to v1.13.2-eksbuild.75. Node pool (still 1.32 if not yet rolled) reaches the 3-minor kubelet skew limit at this hop — roll node pools to 1.35 at or before this step (see node_hops).</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr><tr><td>1.36</td><td>OK</td><td>CoreDNS bumps to v1.14.7-eksbuild.35; kube-proxy bumps to v1.36.0-eksbuild.65.</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr><tr><td>1.37</td><td>OK</td><td>CoreDNS stays v1.14.7-eksbuild.35; kube-proxy bumps to v1.37.0-eksbuild.39 (final target). Recommend rolling node pools to 1.37 to remove residual skew.</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr></table>
+<h2>Node pool hops</h2><table><tr><th>To</th><th>Notes</th></tr><tr><td>1.35</td><td>Mandatory: by the time the control plane reaches 1.35 the node kubelet (still 1.32 if not yet rolled) is at the documented skew limit. Skew limit used: kubelet may be up to 3 minor versions older than kube-apiserver (Kubernetes version skew policy). Roll the general and delegate node pools to 1.35 at or before this control-plane hop.</td></tr><tr><td>1.37</td><td>Recommended final alignment once the control plane reaches 1.37: roll node pools to 1.37 to remove residual version skew (not required by the skew policy, but avoids carrying a permanent lag).</td></tr></table>
+<h2>Pull requests</h2><table><tr><th>Repo</th><th>Link</th></tr><tr><td>Raised right after this plan was built</td><td>See the pull request that contains this file</td></tr></table>
+<h2>Top blockers</h2><ul><li>legacy-report-client CronJob (default ns) calls the deprecated core/v1 Endpoints API via an embedded kubectl script, not a manifest apiVersion — needs a code change, not auto-fixed</li></ul>
+<h2>Score deductions</h2><table><tr><th>Finding</th><th>Points</th><th>Fixed</th></tr><tr><td>extensions/v1beta1 Ingress in charts/three-tier/templates/admin-ingress.yaml, platform/legacy/portal-ingress.yaml (removed 1.22, replace networking.k8s.io/v1)</td><td>15</td><td>yes</td></tr><tr><td>autoscaling/v2beta1 HorizontalPodAutoscaler in charts/three-tier/templates/backend-hpa.yaml, platform/legacy/worker-hpa.yaml (removed 1.25, replace autoscaling/v2)</td><td>15</td><td>yes</td></tr><tr><td>policy/v1beta1 PodDisruptionBudget in charts/three-tier/templates/backend-pdb.yaml, mysql-pdb.yaml, platform/legacy/api-pdb.yaml, worker-pdb.yaml (removed 1.25, replace policy/v1)</td><td>15</td><td>yes</td></tr><tr><td>autoscaling/v2beta2 HorizontalPodAutoscaler in charts/three-tier/templates/frontend-hpa.yaml, platform/legacy/api-hpa.yaml (removed 1.26, replace autoscaling/v2)</td><td>0</td><td>yes</td></tr><tr><td>batch/v1beta1 CronJob in charts/three-tier/templates/mysql-backup-cronjob.yaml, platform/legacy/report-cronjob.yaml (removed 1.25, replace batch/v1)</td><td>0</td><td>yes</td></tr><tr><td>networking.k8s.io/v1beta1 Ingress in platform/legacy/api-ingress.yaml (removed 1.22, replace networking.k8s.io/v1)</td><td>0</td><td>yes</td></tr><tr><td>flowcontrol.apiserver.k8s.io/v1beta3 PriorityLevelConfiguration in platform/legacy/batch-flowschema.yaml (removed 1.32, replace flowcontrol.apiserver.k8s.io/v1)</td><td>0</td><td>yes</td></tr><tr><td>scheduling.k8s.io/v1beta1 PriorityClass in platform/legacy/priorityclass.yaml (removed 1.22, replace scheduling.k8s.io/v1)</td><td>0</td><td>yes</td></tr><tr><td>rbac.authorization.k8s.io/v1beta1 ClusterRole in platform/legacy/reader-rbac.yaml (removed 1.22, replace rbac.authorization.k8s.io/v1)</td><td>0</td><td>yes</td></tr><tr><td>legacy-report-client CronJob (default ns, platform/base/legacy-endpoints-cronjob.yaml) shells out to kubectl against the deprecated core/v1 Endpoints API (deprecated in 1.33 favor of discovery.k8s.io/v1 EndpointSlice) — this is application/script logic, not a manifest apiVersion, so it cannot be mechanically patched</td><td>3</td><td>no</td></tr></table>
+<h2>Support status</h2><table><tr><th>Version</th><th>Status</th><th>Standard end</th><th>Extended end</th></tr><tr><td>current</td><td>EXTENDED</td><td>2026-03-23</td><td>2027-03-23</td></tr><tr><td>target</td><td>STANDARD</td><td>2027-12-01</td><td>2028-12-01</td></tr></table><p>Urgency: CRITICAL</p>
+<h2>Coverage gaps</h2><ul><li class=mute>None</li></ul>
+<h2>Full plan notes</h2><pre># Kubernetes upgrade plan: 1.32 -&gt; 1.37 (kube-pilot, EKS, prod-eks)
+
+Scan M2ELaE6gSD6oraCCIMTx5g. Readiness: **52 -&gt; 97** after the fixes in the companion PR. Zone: **AMBER** (merge and review the PR, then re-assess; nothing is upgraded by this agent).
+
+## Cluster facts (VERIFIED from the read-only scan)
+- Control plane: v1.32.13-eks-91f89a9. Nodes: 3, all kubelet v1.32.13-eks-9adbfea, containerd 2.3.7, Amazon Linux 2023, two pools (`general-...`, `delegate-...`), all Ready. No live skew today.
+- `deprecated_apis.json` is empty: no client is currently calling a deprecated/removed API against the live 1.32 control plane.
+- Add-ons (kube-system): aws-load-balancer-controller v2.8.1, coredns v1.11.4-eksbuild.104, ebs-csi-driver v1.69.0, aws-node (vpc-cni) v1.22.4-eksbuild.14, kube-proxy, kube-proxy.
+- CRDs: AWS VPC/ELB CRDs only (`*.k8s.aws`, `*.amazonaws.com`), all client-side AWS controllers, not core Kubernetes APIs.
+- Namespaces: default, demo, harness-delegate-ng, harness-preflight, kube-node-lease, kube-public, kube-system.
+
+## Repo scan (VERIFIED against the generated deprecation map, kubernetes.io)
+16 manifest files in the cloned repo (`k8s-microservices-app`) use an apiVersion that is already removed at or before the 1.37 target — several (e.g. `flowcontrol.apiserver.k8s.io/v1beta3`) are already removed on the *current* 1.32 control plane, so applying them today would already fail. All 16 were mechanically patched to the replacement apiVersion named by the deprecation guide (field value only, no other changes) and validated (old value no longer present in the file). See the PR body for the full file list.
+
+One finding could not be mechanically patched: `platform/base/legacy-endpoints-cronjob.yaml`&#x27;s `legacy-report-client` CronJob shells out to `kubectl` against the deprecated core/v1 Endpoints API (favor `discovery.k8s.io/v1` EndpointSlice, deprecated starting 1.33) — this is application/script logic, not a manifest apiVersion field. **Needs human review.**
+
+`platform/base/flowcontrol.yaml` carries a comment claiming it uses &quot;removed flowcontrol.apiserver.k8s.io/v1&quot; — this is incorrect: `v1` is the *current stable* replacement (GA since 1.29), not a removed version. No deduction and no patch was applied to this file; flagged here so it isn&#x27;t mistaken for a real blocker.
+
+Owners to warn: no CODEOWNERS file exists in this repo, so owners are **unknown** (not guessed). Route PR review to whichever team owns the `three-tier` chart and `legacy-apps` namespace workloads.
+
+## Control plane hops (one per minor, EKS add-on table from `infra/eks/addons.tf`)
+| To | Status | Notes |
+|---|---|---|
+| 1.33 | OK | CoreDNS -&gt; v1.12.4-eksbuild.82 same apply; vpc-cni/ebs-csi-driver unchanged. Merge the API-fix PR first. |
+| 1.34 | OK | CoreDNS unchanged; kube-proxy -&gt; v1.34.6-eksbuild.69. |
+| 1.35 | OK | CoreDNS -&gt; v1.13.2-eksbuild.75. Node pool hits the 3-minor skew limit here — roll nodes (see below). |
+| 1.36 | OK | CoreDNS -&gt; v1.14.7-eksbuild.35; kube-proxy -&gt; v1.36.0-eksbuild.65. |
+| 1.37 | OK | CoreDNS unchanged; kube-proxy -&gt; v1.37.0-eksbuild.39 (final). |
+
+Release notes: https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html (all hops, EKS-specific).
+
+## Node pool hops (skew limit used: kubelet may be up to 3 minor versions older than kube-apiserver — Kubernetes version-skew policy)
+| To | Notes |
+|---|---|
+| 1.35 | Mandatory at or before control plane reaches 1.35, to stay within the 3-minor skew limit. |
+| 1.37 | Recommended final alignment to remove residual skew (not required by policy). |
+
+## Platform checks (EKS) — ASSUMED unless noted
+- IRSA / Pod Identity: not derivable from the collected facts (no cloud IAM API access); ASSUMED fine, not verified.
+- Node OS / containerd: Amazon Linux 2023 + containerd 2.3.7 on all nodes — VERIFIED current, compatible baseline for EKS 1.33+.
+- aws-load-balancer-controller v2.8.1 compatibility with 1.33-1.37: ASSUMED, not verified (no compatibility matrix available from the collected facts or the cloned repo); check AWS&#x27;s controller compatibility docs before the hops that matter to it.
+
+## Score
+- Start 100. Removed API in use (repo, 9 distinct apiVersion/kind findings, capped at 45): **-45**, all fixed and validated in the companion PR.
+- Deprecated-but-not-removed API in use (1 finding, the Endpoints CronJob): **-3**, unfixed (needs human review).
+- Initial: **52**. Projected after the validated fixes: **97**.
+- Zone: **AMBER** — review and merge the PR, then this moves toward GREEN.
+
+## Support status (endoflife.date, amazon-eks)
+| Version | Status | Standard end | Extended end |
+|---|---|---|---|
+| 1.32 (current) | EXTENDED | 2026-03-23 | 2027-03-23 |
+| 1.37 (target) | STANDARD | 2027-12-01 | 2028-12-01 |
+
+Urgency: **CRITICAL** — standard support for 1.32 already ended (2026-03-23); the cluster is running on paid extended support today (2026-12-03). Fees: UNKNOWN (no official AWS pricing page was fetched; do not infer).
+
+## Coverage gaps
+None — all six cluster fact files were collected with status `ok`, both maps were built successfully, and the repo scan completed.
+
+## Plan only
+This agent never upgraded or modified any live resource, never ran a cluster write, and never read a secret. The only write performed is the pull request described above, opened against a new feature branch.
+</pre>
+<p class=mute>Generated by the Preflight agent. Plan only: nothing was upgraded.</p></body></html>
