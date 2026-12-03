@@ -1,0 +1,96 @@
+<!doctype html><html><head><meta charset=utf-8><title>Upgrade plan</title><style>body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:2rem auto;max-width:960px;padding:0 1rem;color:#1b1f24}h1{margin-bottom:.2rem}h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top}th{background:#f6f8fa}.mute{color:#6e7781}span[class^=z]{display:inline-block;padding:4px 14px;border-radius:14px;color:#fff;font-weight:700}.zGREEN{background:#1a7f37}.zAMBER{background:#bf8700}.zRED{background:#cf222e}.zNONE{background:#6e7781}pre{background:#f6f8fa;padding:1rem;overflow:auto;white-space:pre-wrap}</style></head><body>
+<h1>Kubernetes upgrade plan: 1.32 to 1.37</h1>
+<p class=mute>Cluster kube-pilot | EKS | prod-eks | scan jtT-QLFNRyyUgFpbbarv8A</p>
+<p><span class=zAMBER>AMBER</span> readiness 50 now, 95 after the fixes in the pull request</p>
+<h2>Control plane hops</h2><table><tr><th>To</th><th>Status</th><th>Notes</th><th>Release notes</th></tr><tr><td>1.33</td><td>OK</td><td>Bump var.cluster_version to 1.33 (control plane first). CoreDNS add-on auto-bumps to v1.12.4-eksbuild.82 and kube-proxy to v1.33.10-eksbuild.69 via infra/eks/addons.tf; vpc-cni and aws-ebs-csi-driver unchanged across all hops.</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr><tr><td>1.34</td><td>OK</td><td>Bump to 1.34. CoreDNS stays at v1.12.4-eksbuild.82; kube-proxy bumps to v1.34.6-eksbuild.69.</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr><tr><td>1.35</td><td>OK</td><td>Bump to 1.35. CoreDNS bumps to v1.13.2-eksbuild.75; kube-proxy bumps to v1.35.3-eksbuild.69.</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr><tr><td>1.36</td><td>OK</td><td>Bump to 1.36. CoreDNS bumps to v1.14.7-eksbuild.35; kube-proxy bumps to v1.36.0-eksbuild.65.</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr><tr><td>1.37</td><td>OK</td><td>Bump to 1.37 (final). CoreDNS stays at v1.14.7-eksbuild.35; kube-proxy bumps to v1.37.0-eksbuild.39.</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr></table>
+<h2>Node pool hops</h2><table><tr><th>To</th><th>Notes</th></tr><tr><td>1.35</td><td>Roll the general and delegate node pools (infra/eks/eks.tf eks_managed_node_groups) from 1.32 to 1.35 once the control plane reaches 1.35 — skew is 0 at that point, and rolling here keeps nodes within the documented kubelet-to-control-plane skew limit (kubelet may run up to 3 minor versions behind kube-apiserver, the standard Kubernetes version skew policy as applied by EKS) before the control plane advances past 1.35, where the gap would otherwise reach 4.</td></tr><tr><td>1.37</td><td>Final node roll to match the control plane at 1.37, closing the skew to 0.</td></tr></table>
+<h2>Pull requests</h2><table><tr><th>Repo</th><th>Link</th></tr><tr><td>Raised right after this plan was built</td><td>See the pull request that contains this file</td></tr></table>
+<h2>Top blockers</h2><ul><li>Terraform provider version compatibility with EKS 1.33-1.37 not independently verified (infra/eks/versions.tf) — confirm aws/kubernetes/helm provider versions support the target minors before the first hop</li><li>TargetGroupBindings CRD (targetgroupbindings.elbv2.k8s.aws) stores v1alpha1 but serves v1alpha1 and v1beta1 — verify stored-version migration before any CRD schema change on the upgrade path</li></ul>
+<h2>Score deductions</h2><table><tr><th>Finding</th><th>Points</th><th>Fixed</th></tr><tr><td>removed API in use: extensions/v1beta1 Ingress (charts/three-tier/templates/admin-ingress.yaml), removed in 1.22</td><td>15</td><td>yes</td></tr><tr><td>removed API in use: autoscaling/v2beta1 HorizontalPodAutoscaler (charts/three-tier/templates/backend-hpa.yaml), removed in 1.25</td><td>15</td><td>yes</td></tr><tr><td>removed API in use: policy/v1beta1 PodDisruptionBudget (charts/three-tier/templates/backend-pdb.yaml), removed in 1.25</td><td>15</td><td>yes</td></tr><tr><td>removed API in use: policy/v1beta1 PodDisruptionBudget (charts/three-tier/templates/mysql-pdb.yaml), removed in 1.25</td><td>15</td><td>yes</td></tr><tr><td>removed API in use: batch/v1beta1 CronJob (charts/three-tier/templates/mysql-backup-cronjob.yaml), removed in 1.25</td><td>15</td><td>yes</td></tr><tr><td>removed API in use: autoscaling/v2beta2 HorizontalPodAutoscaler (charts/three-tier/templates/frontend-hpa.yaml), removed in 1.26</td><td>15</td><td>yes</td></tr><tr><td>coverage gap: Terraform provider version compatibility (aws ~&gt;5.80, kubernetes ~&gt;2.32, helm ~&gt;2.16 in infra/eks/versions.tf) with EKS control-plane versions 1.33-1.37 not verified (would require fetching provider release notes, out of scope)</td><td>5</td><td>no</td></tr></table>
+<h2>Support status</h2><table><tr><th>Version</th><th>Status</th><th>Standard end</th><th>Extended end</th></tr><tr><td>current</td><td>EXTENDED</td><td>2026-03-23</td><td>2027-03-23</td></tr><tr><td>target</td><td>STANDARD</td><td>2027-12-01</td><td>2028-12-01</td></tr></table><p>Urgency: CRITICAL</p>
+<h2>Coverage gaps</h2><ul><li>Terraform provider version compatibility (infra/eks/versions.tf: aws ~&gt;5.80, kubernetes ~&gt;2.32, helm ~&gt;2.16) with EKS 1.33-1.37 not verified — needs scan (read only): provider changelog / EKS provider compatibility matrix</li></ul>
+<h2>Full plan notes</h2><pre># Upgrade readiness plan: kube-pilot (EKS, prod-eks), 1.32 -&gt; 1.37
+
+Zone: **AMBER** — readiness 50 now, 95 after the fixes in the accompanying pull request (PR review
+and merge required; nothing has been upgraded).
+
+## Control plane hops (every minor)
+| To | Status | Notes | Release notes |
+|---|---|---|---|
+| 1.33 | OK | Bump `var.cluster_version` to 1.33 first. CoreDNS auto-bumps to v1.12.4-eksbuild.82, kube-proxy to v1.33.10-eksbuild.69 (`infra/eks/addons.tf`). vpc-cni and aws-ebs-csi-driver unchanged across all hops. | [EKS versions](https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html) |
+| 1.34 | OK | CoreDNS stays v1.12.4-eksbuild.82; kube-proxy bumps to v1.34.6-eksbuild.69. | [EKS versions](https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html) |
+| 1.35 | OK | CoreDNS bumps to v1.13.2-eksbuild.75; kube-proxy bumps to v1.35.3-eksbuild.69. | [EKS versions](https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html) |
+| 1.36 | OK | CoreDNS bumps to v1.14.7-eksbuild.35; kube-proxy bumps to v1.36.0-eksbuild.65. | [EKS versions](https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html) |
+| 1.37 | OK | Final hop. CoreDNS stays v1.14.7-eksbuild.35; kube-proxy bumps to v1.37.0-eksbuild.39. | [EKS versions](https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html) |
+
+Status is OK for every hop **conditional on merging the accompanying pull request first** — the
+removed APIs below are already rejected by the live 1.32.13 API server and would block the first hop
+otherwise (VERIFIED from the repo scan).
+
+## Node pool hops (lag within the documented skew limit)
+Skew limit used: upstream Kubernetes version-skew policy as applied by EKS — kubelet may run up to
+3 minor versions behind kube-apiserver. Current nodes (`general`, `delegate` pools, AL2023 ARM64,
+`infra/eks/eks.tf`) are at v1.32.13, matching the control plane (VERIFIED, `nodes.json`).
+
+| To | Notes |
+|---|---|
+| 1.35 | Roll node pools from 1.32 to 1.35 once the control plane reaches 1.35 (skew 0). Doing it here, not later, keeps nodes within the 3-minor skew limit before the control plane would otherwise open a 4-minor gap at 1.36. |
+| 1.37 | Final roll to match the control plane at 1.37, closing skew to 0. |
+
+## Platform checks (EKS)
+- **Node AMI**: `AL2023_ARM_64_STANDARD` (Graviton), matches the scanned node `os`/`arch`
+  (Amazon Linux 2023, arm64) — VERIFIED.
+- **IRSA**: `module.ebs_csi_irsa.iam_role_arn` wired to the EBS CSI addon&#x27;s
+  `service_account_role_arn` in `infra/eks/eks.tf` — IRSA is in use (VERIFIED from Terraform; IAM
+  itself was not read, no cloud API access taken).
+- **Pod Identity**: no EKS Pod Identity association found in the repo — ASSUMED not in use.
+- **cgroup v2 / containerd**: nodes report `containerd://2.3.7` — ASSUMED compatible with 1.33-1.37;
+  not independently confirmed against release notes (out of scope, no fetch).
+- **Terraform provider versions** (`infra/eks/versions.tf`: aws ~&gt;5.80, kubernetes ~&gt;2.32, helm
+  ~&gt;2.16): compatibility with control-plane versions 1.33-1.37 not verified — coverage gap.
+
+## Removed APIs found and fixed (pull request)
+Six `apiVersion`s in `charts/three-tier/templates/` are already removed from the Kubernetes API
+(VERIFIED against the deprecation guide) and were patched in the accompanying PR, each with only the
+apiVersion and the minimal structural change the new version requires:
+
+- `admin-ingress.yaml`: `extensions/v1beta1` (removed 1.22) -&gt; `networking.k8s.io/v1`
+- `backend-hpa.yaml`: `autoscaling/v2beta1` (removed 1.25) -&gt; `autoscaling/v2`
+- `backend-pdb.yaml`: `policy/v1beta1` (removed 1.25) -&gt; `policy/v1`
+- `mysql-pdb.yaml`: `policy/v1beta1` (removed 1.25) -&gt; `policy/v1`
+- `mysql-backup-cronjob.yaml`: `batch/v1beta1` (removed 1.25) -&gt; `batch/v1`
+- `frontend-hpa.yaml`: `autoscaling/v2beta2` (removed 1.26) -&gt; `autoscaling/v2`
+
+The live cluster scan (`deprecated_apis.json`) found no removed/deprecated API calls currently being
+made against the 1.32.13 API server, so the exposure is in these repo templates, not live traffic.
+
+## Owners to warn
+The app-repo map was generated from manifests + CODEOWNERS (no configured map was present). The
+cloned repo (`k8s-microservices-app`) has no CODEOWNERS file, so owners are **unknown** for all 8
+namespaces found (`default`, `demo`, `harness-delegate-ng`, `harness-preflight`, `kube-node-lease`,
+`kube-public`, `kube-system`) — do not guess; have the repo admins confirm before merge.
+
+## Support status
+- Current (1.32): status EXTENDED — standard support ended 2026-03-23 (already past), extended
+  support runs through 2027-03-23 (endoflife.date `amazon-eks`, fields `eol`/`extendedSupport`).
+- Target (1.37): status STANDARD — standard support ends 2027-12-01, extended support through
+  2028-12-01.
+- Monthly fees: UNKNOWN (no official AWS pricing page was fetched).
+- Urgency: **CRITICAL** — standard support for the current version has already ended; the cluster is
+  running on paid extended support.
+
+## Top blockers
+1. Terraform provider version compatibility with EKS 1.33-1.37 not independently verified
+   (`infra/eks/versions.tf`) — confirm before the first hop.
+2. `targetgroupbindings.elbv2.k8s.aws` CRD stores `v1alpha1` but serves `v1alpha1` and `v1beta1` —
+   verify the stored-version migration before any CRD schema change on the path.
+
+## Coverage gaps
+- Terraform provider version compatibility (`infra/eks/versions.tf`) with target EKS minors —
+  needs scan (read only): provider changelog / EKS provider compatibility matrix.
+
+## Score
+- Initial: 50 (100 - 45 removed-API deduction, capped, - 5 coverage gap)
+- Projected after the PR: 95 (all 6 removed-API findings fixed and validated)
+</pre>
+<p class=mute>Generated by the Preflight agent. Plan only: nothing was upgraded.</p></body></html>
