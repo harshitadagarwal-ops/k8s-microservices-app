@@ -1,0 +1,87 @@
+<!doctype html><html><head><meta charset=utf-8><title>Upgrade plan</title><style>body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:2rem auto;max-width:960px;padding:0 1rem;color:#1b1f24}h1{margin-bottom:.2rem}h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top}th{background:#f6f8fa}.mute{color:#6e7781}span[class^=z]{display:inline-block;padding:4px 14px;border-radius:14px;color:#fff;font-weight:700}.zGREEN{background:#1a7f37}.zAMBER{background:#bf8700}.zRED{background:#cf222e}.zNONE{background:#6e7781}pre{background:#f6f8fa;padding:1rem;overflow:auto;white-space:pre-wrap}</style></head><body>
+<h1>Kubernetes upgrade plan: 1.35 to 1.36</h1>
+<p class=mute>Cluster kube-pilot | EKS | prod-eks | scan cavb4DmmST-xhsDv16tTdg</p>
+<p><span class=zAMBER>AMBER</span> readiness 25 now, 70 after the fixes in the pull request</p>
+<p class=mute>Without the new checks: 30 now, 75 after the fixes (AMBER)</p>
+<h2>Control plane hops</h2><table><tr><th>To</th><th>Status</th><th>Notes</th><th>Release notes</th></tr><tr><td>1.36</td><td>FLAGGED</td><td>Single control-plane hop 1.35 -&gt; 1.36. EKS add-on versions (coredns, kube-proxy, vpc-cni, aws-ebs-csi-driver) are already pinned per-minor in infra/eks/addons.tf and roll automatically with the control plane. Blocked today by the Chart.yaml kubeVersion cap and by unverifiable live cluster state (RBAC Forbidden).</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr></table>
+<h2>Node pool hops</h2><table><tr><th>To</th><th>Notes</th></tr><tr><td>1.36</td><td>Node pools may lag the control plane by up to 3 minor versions under the documented Kubernetes/EKS version-skew policy (n-3 kubelet skew); since this is a single-minor hop, node groups can roll straight to 1.36 after the control plane. Live kubelet versions could not be verified (nodes.json Forbidden) so this is ASSUMED from the Terraform-declared AL2023 Graviton AMI, not confirmed on the running cluster.</td></tr></table>
+<h2>Pull requests</h2><table><tr><th>Repo</th><th>Link</th></tr><tr><td>Raised right after this plan was built</td><td>See the pull request that contains this file</td></tr></table>
+<h2>Top blockers</h2><ul><li>charts/three-tier/Chart.yaml kubeVersion caps installs below 1.33.0-0, blocking the upgrade to 1.36 (widen to &lt;1.37.0-0, needs human review)</li><li>Live cluster reads (nodes, deprecated_apis, addons, crds, namespaces) are all RBAC Forbidden for preflight-readonly; node kubelet skew, add-on versions and live removed-API usage could not be verified</li><li>New readiness checks (node image/OS end-of-life, in-tree storage vs CSI, PodDisruptionBudgets blocking drain, node drain capacity) could not run because nodes.json, storage.json, pdbs.json and pod_resources.json were all Forbidden</li><li>Autoscaler, utilisation and Helm-release visibility also blocked by the same RBAC Forbidden errors (advisory only, no score impact)</li></ul>
+<h2>Readiness checks</h2><table><tr><th>Check</th><th>Status</th><th>Result</th></tr><tr><td>node_image_os</td><td>NOT_SCANNED</td><td>nodes.json missing or unreadable</td></tr><tr><td>storage</td><td>NOT_SCANNED</td><td>storage.json missing or unreadable</td></tr><tr><td>pdb</td><td>NOT_SCANNED</td><td>pdbs.json missing or unreadable</td></tr><tr><td>capacity</td><td>NOT_SCANNED</td><td>pod_resources.json missing or unreadable</td></tr><tr><td>hpa</td><td>NOT_SCANNED</td><td>hpas.json missing or unreadable</td></tr><tr><td>utilisation</td><td>NOT_SCANNED</td><td>metrics.k8s.io not available (metrics-server missing or not readable); no points taken</td></tr><tr><td>helm</td><td>NOT_SCANNED</td><td>helm_managed.json missing; release status needs Secrets access and is not collected</td></tr></table>
+<h2>Findings</h2><table><tr><th>Severity</th><th>Resource</th><th>Evidence</th><th>Points</th></tr><tr><td>HIGH</td><td>charts/three-tier/templates/admin-ingress.yaml</td><td>extensions/v1beta1 Ingress was removed in Kubernetes 1.22 (kubernetes.io deprecation guide); target is 1.36</td><td>15</td></tr><tr><td>HIGH</td><td>charts/three-tier/templates/backend-hpa.yaml</td><td>autoscaling/v2beta1 HorizontalPodAutoscaler was removed in Kubernetes 1.25 (kubernetes.io deprecation guide); target is 1.36</td><td>15</td></tr><tr><td>HIGH</td><td>charts/three-tier/templates/frontend-hpa.yaml</td><td>autoscaling/v2beta2 HorizontalPodAutoscaler was removed in Kubernetes 1.26 (kubernetes.io deprecation guide); target is 1.36</td><td>15</td></tr><tr><td>HIGH</td><td>charts/three-tier/templates/backend-pdb.yaml</td><td>policy/v1beta1 PodDisruptionBudget was removed in Kubernetes 1.25 (kubernetes.io deprecation guide); target is 1.36</td><td>0</td></tr><tr><td>HIGH</td><td>charts/three-tier/templates/mysql-pdb.yaml</td><td>policy/v1beta1 PodDisruptionBudget was removed in Kubernetes 1.25 (kubernetes.io deprecation guide); target is 1.36</td><td>0</td></tr><tr><td>HIGH</td><td>charts/three-tier/templates/mysql-backup-cronjob.yaml</td><td>batch/v1beta1 CronJob was removed in Kubernetes 1.25 (kubernetes.io deprecation guide); target is 1.36</td><td>0</td></tr><tr><td>HIGH</td><td>platform/legacy/api-hpa.yaml</td><td>autoscaling/v2beta2 HorizontalPodAutoscaler was removed in Kubernetes 1.26 (kubernetes.io deprecation guide); target is 1.36</td><td>0</td></tr><tr><td>HIGH</td><td>platform/legacy/api-ingress.yaml</td><td>networking.k8s.io/v1beta1 Ingress was removed in Kubernetes 1.22 (kubernetes.io deprecation guide); target is 1.36</td><td>0</td></tr><tr><td>HIGH</td><td>platform/legacy/api-pdb.yaml</td><td>policy/v1beta1 PodDisruptionBudget was removed in Kubernetes 1.25 (kubernetes.io deprecation guide); target is 1.36</td><td>0</td></tr><tr><td>HIGH</td><td>platform/legacy/batch-flowschema.yaml</td><td>flowcontrol.apiserver.k8s.io/v1beta3 PriorityLevelConfiguration+FlowSchema was removed in Kubernetes 1.32 (kubernetes.io deprecation guide); target is 1.36</td><td>0</td></tr><tr><td>HIGH</td><td>platform/legacy/portal-ingress.yaml</td><td>extensions/v1beta1 Ingress was removed in Kubernetes 1.22 (kubernetes.io deprecation guide); target is 1.36</td><td>0</td></tr><tr><td>HIGH</td><td>platform/legacy/priorityclass.yaml</td><td>scheduling.k8s.io/v1beta1 PriorityClass was removed in Kubernetes 1.22 (kubernetes.io deprecation guide); target is 1.36</td><td>0</td></tr><tr><td>HIGH</td><td>platform/legacy/reader-rbac.yaml</td><td>rbac.authorization.k8s.io/v1beta1 ClusterRole+ClusterRoleBinding was removed in Kubernetes 1.22 (kubernetes.io deprecation guide); target is 1.36</td><td>0</td></tr><tr><td>HIGH</td><td>platform/legacy/report-cronjob.yaml</td><td>batch/v1beta1 CronJob was removed in Kubernetes 1.25 (kubernetes.io deprecation guide); target is 1.36</td><td>0</td></tr><tr><td>HIGH</td><td>platform/legacy/worker-hpa.yaml</td><td>autoscaling/v2beta1 HorizontalPodAutoscaler was removed in Kubernetes 1.25 (kubernetes.io deprecation guide); target is 1.36</td><td>0</td></tr><tr><td>HIGH</td><td>platform/legacy/worker-pdb.yaml</td><td>policy/v1beta1 PodDisruptionBudget was removed in Kubernetes 1.25 (kubernetes.io deprecation guide); target is 1.36</td><td>0</td></tr><tr><td>HIGH</td><td>charts/three-tier/Chart.yaml:7</td><td>kubeVersion &quot;&gt;=1.28.0-0 &lt;1.33.0-0&quot; rejects installs on Kubernetes 1.33 and above; target is 1.36, so `helm template/install --kube-version 1.36.0` fails capability check</td><td>10</td></tr><tr><td>LOW</td><td>nodes.json</td><td>RBAC Forbidden for system:serviceaccount:harness-preflight:preflight-readonly; this fact could not be read from the live cluster</td><td>5</td></tr><tr><td>LOW</td><td>deprecated_apis.json</td><td>RBAC Forbidden for system:serviceaccount:harness-preflight:preflight-readonly; this fact could not be read from the live cluster</td><td>5</td></tr><tr><td>LOW</td><td>addons.json</td><td>RBAC Forbidden for system:serviceaccount:harness-preflight:preflight-readonly; this fact could not be read from the live cluster</td><td>5</td></tr><tr><td>LOW</td><td>crds.json</td><td>RBAC Forbidden for system:serviceaccount:harness-preflight:preflight-readonly; this fact could not be read from the live cluster</td><td>0</td></tr><tr><td>LOW</td><td>namespaces.json</td><td>RBAC Forbidden for system:serviceaccount:harness-preflight:preflight-readonly; this fact could not be read from the live cluster</td><td>0</td></tr></table>
+<h2>Score deductions</h2><table><tr><th>Finding</th><th>Points</th><th>Fixed</th></tr><tr><td>removed api: charts/three-tier/templates/admin-ingress.yaml</td><td>15</td><td>yes</td></tr><tr><td>removed api: charts/three-tier/templates/backend-hpa.yaml</td><td>15</td><td>yes</td></tr><tr><td>removed api: charts/three-tier/templates/frontend-hpa.yaml</td><td>15</td><td>yes</td></tr><tr><td>removed api: charts/three-tier/templates/backend-pdb.yaml</td><td>0</td><td>yes</td></tr><tr><td>removed api: charts/three-tier/templates/mysql-pdb.yaml</td><td>0</td><td>yes</td></tr><tr><td>removed api: charts/three-tier/templates/mysql-backup-cronjob.yaml</td><td>0</td><td>yes</td></tr><tr><td>removed api: platform/legacy/api-hpa.yaml</td><td>0</td><td>yes</td></tr><tr><td>removed api: platform/legacy/api-ingress.yaml</td><td>0</td><td>yes</td></tr><tr><td>removed api: platform/legacy/api-pdb.yaml</td><td>0</td><td>yes</td></tr><tr><td>removed api: platform/legacy/batch-flowschema.yaml</td><td>0</td><td>yes</td></tr><tr><td>removed api: platform/legacy/portal-ingress.yaml</td><td>0</td><td>yes</td></tr><tr><td>removed api: platform/legacy/priorityclass.yaml</td><td>0</td><td>yes</td></tr><tr><td>removed api: platform/legacy/reader-rbac.yaml</td><td>0</td><td>yes</td></tr><tr><td>removed api: platform/legacy/report-cronjob.yaml</td><td>0</td><td>yes</td></tr><tr><td>removed api: platform/legacy/worker-hpa.yaml</td><td>0</td><td>yes</td></tr><tr><td>removed api: platform/legacy/worker-pdb.yaml</td><td>0</td><td>yes</td></tr><tr><td>addon crd: charts/three-tier/Chart.yaml:7</td><td>10</td><td>no</td></tr><tr><td>coverage gap: nodes.json</td><td>5</td><td>no</td></tr><tr><td>coverage gap: deprecated_apis.json</td><td>5</td><td>no</td></tr><tr><td>coverage gap: addons.json</td><td>5</td><td>no</td></tr><tr><td>coverage gap: new readiness checks not scanned: node_image_os, storage, pdb, capacity</td><td>5</td><td>no</td></tr></table>
+<h2>Support status</h2><table><tr><th>Version</th><th>Status</th><th>Standard end</th><th>Extended end</th></tr><tr><td>current</td><td>STANDARD</td><td>2027-03-27</td><td>2028-03-27</td></tr><tr><td>target</td><td>STANDARD</td><td>2027-08-02</td><td>2028-08-02</td></tr></table><p>Urgency: MEDIUM</p>
+<h2>Coverage gaps</h2><ul><li>needs scan (read only): nodes</li><li>needs scan (read only): deprecated_apis</li><li>needs scan (read only): addons</li><li>needs scan (read only): crds</li><li>needs scan (read only): namespaces</li><li>needs scan (read only): node_image_os, storage, pdb, capacity</li></ul>
+<h2>Full plan notes</h2><pre># Kubernetes upgrade plan: 1.35 -&gt; 1.36
+
+Cluster `kube-pilot` | EKS | prod-eks | scan `cavb4DmmST-xhsDv16tTdg`
+
+**Zone: AMBER** — readiness 25 now, 70 after the fixes in the pull request (base-rules-only comparison: 30 -&gt; 75, also AMBER).
+
+This is a plan only. Nothing was upgraded and no live resource was changed.
+
+## Control plane hop
+| To | Status | Notes |
+|---|---|---|
+| 1.36 | FLAGGED | Single minor hop. EKS add-ons (coredns, kube-proxy, vpc-cni, aws-ebs-csi-driver) are already pinned per-minor in `infra/eks/addons.tf` and roll automatically with `var.cluster_version` (verified in repo). Blocked today by the Helm chart&#x27;s `kubeVersion` cap and by unverifiable live cluster state. |
+
+Release notes: https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html
+
+## Node pool track
+| To | Notes |
+|---|---|
+| 1.36 | EKS/Kubernetes version-skew policy allows kubelet to lag the control plane by up to 3 minors (n-3), used here as the skew limit. Since this is a single-minor hop, node groups can roll straight to 1.36 after the control plane — no separate intermediate node step required. ASSUMED from `infra/eks/eks.tf` (AL2023 Graviton AMI, containerd — no dockershim exposure); not confirmed on the running cluster because `nodes.json` could not be read. |
+
+## Platform checks (EKS)
+- IRSA: `enable_irsa = true` and `module.ebs_csi_irsa` wired to the EBS CSI add-on — VERIFIED from `infra/eks/eks.tf`, not confirmed live.
+- Node AMI: `AL2023` Graviton (ARM) nodes per repo comments — VERIFIED from Terraform, not confirmed live; containerd-based, so no dockershim removal risk assumed.
+- Pod Identity: not referenced in the Terraform; only IRSA is used. ASSUMED no Pod Identity migration needed for this hop.
+
+## Risk narrative
+- **Removed APIs (repo), VERIFIED**: 16 manifests across `charts/three-tier/templates/` and `platform/legacy/` used `apiVersion`s removed by Kubernetes 1.22–1.32 (extensions/v1beta1 Ingress, autoscaling/v2beta1 and v2beta2 HPA, policy/v1beta1 PDB, batch/v1beta1 CronJob, flowcontrol.apiserver.k8s.io/v1beta3, scheduling.k8s.io/v1beta1, rbac.authorization.k8s.io/v1beta1, networking.k8s.io/v1beta1). All 16 were patched to their GA replacement in this run&#x27;s PR; only the `apiVersion` line changed in each file.
+- **Blocker, VERIFIED**: `charts/three-tier/Chart.yaml:7` sets `kubeVersion: &quot;&gt;=1.28.0-0 &lt;1.33.0-0&quot;`, which rejects a 1.36 install outright. Not patched (out of this fix&#x27;s scope — needs a human to widen the range, e.g. to `&lt;1.37.0-0`).
+- **Coverage, VERIFIED**: the `preflight-readonly` service account got RBAC Forbidden on every live-cluster read except `cluster_version` (server reports `v1.35.9-eks-91f89a9`). Nodes, add-ons, CRDs, namespaces, deprecated-API-usage telemetry, storage, PodDisruptionBudgets, HPAs, Helm releases, and utilisation are all unverified live. The section 2b readiness checks (node image/OS end-of-life, in-tree storage vs CSI, PDB drain blocking, node drain capacity) could not run for the same reason.
+- **Owners to warn**: the app-repo map found 8 namespaces referencing this repo in manifests, but no `CODEOWNERS` file exists in the repo, so owners are **unknown** — route the PR to whoever owns `k8s-microservices-app` manually.
+- **Out of scope for this cluster**: `infra/gke/main.tf` (cgroup v1, staging-gke) and `infra/aks/main.tf` (dev-aks) belong to other environments in the same repo, not to `kube-pilot`/prod-eks, and were not scored here.
+
+## Readiness checks
+| Check | Status | Result |
+|---|---|---|
+| node_image_os | NOT_SCANNED | nodes.json missing or unreadable |
+| storage | NOT_SCANNED | storage.json missing or unreadable |
+| pdb | NOT_SCANNED | pdbs.json missing or unreadable |
+| capacity | NOT_SCANNED | pod_resources.json missing or unreadable |
+| hpa | NOT_SCANNED | hpas.json missing or unreadable |
+| utilisation | NOT_SCANNED | metrics.k8s.io not available (metrics-server missing or not readable); no points taken |
+| helm | NOT_SCANNED | helm_managed.json missing; release status needs Secrets access and is not collected |
+
+## Findings (top, see output.json for the full list)
+| Severity | Resource | Evidence | Points |
+|---|---|---|---|
+| HIGH | charts/three-tier/templates/admin-ingress.yaml | extensions/v1beta1 Ingress removed in 1.22; target is 1.36 | 15 |
+| HIGH | charts/three-tier/templates/backend-hpa.yaml | autoscaling/v2beta1 HPA removed in 1.25; target is 1.36 | 15 |
+| HIGH | charts/three-tier/templates/frontend-hpa.yaml | autoscaling/v2beta2 HPA removed in 1.26; target is 1.36 | 15 |
+| HIGH | charts/three-tier/templates/backend-pdb.yaml | policy/v1beta1 PDB removed in 1.25 (cap reached, 0 pts) | 0 |
+| HIGH | charts/three-tier/templates/mysql-pdb.yaml | policy/v1beta1 PDB removed in 1.25 (cap reached, 0 pts) | 0 |
+| HIGH | charts/three-tier/templates/mysql-backup-cronjob.yaml | batch/v1beta1 CronJob removed in 1.25 (cap reached, 0 pts) | 0 |
+| ... | platform/legacy/*.yaml (10 more files) | same pattern, removed_api cap (45) already reached | 0 |
+| HIGH | charts/three-tier/Chart.yaml:7 | kubeVersion caps below 1.33.0-0, rejects target 1.36 | 10 |
+| LOW | nodes.json / deprecated_apis.json / addons.json / crds.json / namespaces.json | RBAC Forbidden, live fact unreadable (coverage gap, capped at 15) | 5 each (3 counted) |
+
+## Coverage gaps
+- needs scan (read only): nodes
+- needs scan (read only): deprecated_apis
+- needs scan (read only): addons
+- needs scan (read only): crds
+- needs scan (read only): namespaces
+- needs scan (read only): node_image_os, storage, pdb, capacity
+
+## Support status
+| Version | Status | Standard end | Extended end |
+|---|---|---|---|
+| 1.35 (current) | STANDARD | 2027-03-27 | 2028-03-27 |
+| 1.36 (target) | STANDARD | 2027-08-02 | 2028-08-02 |
+
+Source: endoflife.date/api/amazon-eks.json (`eol` field used as standard_end, `extendedSupport` field used as extended_end). Fees: UNKNOWN (no official page with a stated hourly/monthly figure was fetched). Urgency: **MEDIUM** (current version&#x27;s standard support ends in 99 days, within the 180-day window but outside 90).
+</pre>
+<p class=mute>Generated by the Preflight agent. Plan only: nothing was upgraded.</p></body></html>
