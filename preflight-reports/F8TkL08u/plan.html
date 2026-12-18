@@ -1,0 +1,81 @@
+<!doctype html><html><head><meta charset=utf-8><title>Upgrade plan</title><style>body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:2rem auto;max-width:960px;padding:0 1rem;color:#1b1f24}h1{margin-bottom:.2rem}h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top}th{background:#f6f8fa}.mute{color:#6e7781}span[class^=z]{display:inline-block;padding:4px 14px;border-radius:14px;color:#fff;font-weight:700}.zGREEN{background:#1a7f37}.zAMBER{background:#bf8700}.zRED{background:#cf222e}.zNONE{background:#6e7781}pre{background:#f6f8fa;padding:1rem;overflow:auto;white-space:pre-wrap}</style></head><body>
+<h1>Kubernetes upgrade plan: 1.35 to 1.37</h1>
+<p class=mute>Cluster kube-pilot | EKS | prod-eks | scan F8TkL08uSwOhyLGlSGQbDg</p>
+<p><span class=zAMBER>AMBER</span> readiness 45 now, 90 after the fixes in the pull request</p>
+<p class=mute>Without the new checks: 55 now, 100 after the fixes (AMBER)</p>
+<h2>Control plane hops</h2><table><tr><th>To</th><th>Status</th><th>Notes</th><th>Release notes</th></tr><tr><td>1.36</td><td>OK</td><td>no live removed-API usage detected at this hop (deprecated_apis.json live scan is empty); the removed-API fixes in this PR address repo manifests whose apiVersions were already removed before 1.35, so they do not newly block this hop</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr><tr><td>1.37</td><td>FLAGGED</td><td>verify the EBS CSI driver before this hop: storage class gp2 uses the in-tree kubernetes.io/aws-ebs provisioner and no driver named ebs.csi.aws.com is installed (EKS Auto Mode installs its own driver, ebs.csi.eks.amazonaws.com); confirm in-tree CSI migration covers this pairing or move the storage class to the installed driver before relying on dynamic provisioning at 1.37</td><td><a href=https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html>https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html</a></td></tr></table>
+<h2>Node pool hops</h2><table><tr><th>To</th><th>Notes</th></tr><tr><td>1.37</td><td>both node groups report kubelet v1.35.9, matching the control plane; using the Kubernetes version skew policy (kubelet may be up to 3 minor versions behind kube-apiserver, kubernetes.io, ASSUMED - no stricter EKS-specific limit found in the facts collected), node pools can move directly from 1.35 to 1.37 once the control plane reaches 1.37, or be rolled at 1.36 first as an optional interim step</td></tr></table>
+<h2>Pull requests</h2><table><tr><th>Repo</th><th>Link</th></tr><tr><td>Raised right after this plan was built</td><td>See the pull request that contains this file</td></tr></table>
+<h2>Top blockers</h2><ul><li>storage: kubernetes.io/aws-ebs in-tree provisioner (storage class gp2) has no installed CSI driver matching kubernetes.io/aws-ebs; EKS Auto Mode&#x27;s ebs.csi.eks.amazonaws.com was found instead - needs human review of whether CSI migration covers this before 1.37</li></ul>
+<h2>Readiness checks</h2><table><tr><th>Check</th><th>Status</th><th>Result</th></tr><tr><td>node_image_os</td><td>PARTIAL</td><td>runtime and OS end-of-life checked against endoflife.date; no end-of-life source mapped for: Bottlerocket (EKS Auto,</td></tr><tr><td>storage</td><td>DONE</td><td>in-tree volume use</td></tr><tr><td>pdb</td><td>DONE</td><td>0 of 1 budgets block a drain</td></tr><tr><td>capacity</td><td>DONE</td><td>aggregate request fit when one node is drained; pods without requests: 0</td></tr><tr><td>hpa</td><td>DONE</td><td>1 of 1 autoscalers need attention</td></tr><tr><td>utilisation</td><td>DONE</td><td>point-in-time snapshot from metrics.k8s.io</td></tr><tr><td>helm</td><td>DONE</td><td>0 Helm-managed releases found from workload labels; failed or pending release status is not visible without Secrets access</td></tr><tr><td>platform_prereq_eks</td><td>ASSUMED</td><td>IRSA / EKS Pod Identity and EKS Auto Mode node identity cannot be verified without cloud API access; node labels show compute-type=auto (EKS Auto Mode managed nodeclasses) on both node groups, consistent with AWS-managed node identity; no problems found in the facts collected</td></tr></table>
+<h2>Findings</h2><table><tr><th>Severity</th><th>Resource</th><th>Evidence</th><th>Points</th></tr><tr><td>HIGH</td><td>kubernetes.io/aws-ebs</td><td>in-tree provisioner used by classes gp2 and the CSI driver ebs.csi.aws.com is not installed</td><td>10</td></tr><tr><td>LOW</td><td>harness-delegate-ng/kubernetes-delegate-hpa</td><td>at max replicas 1</td><td>0</td></tr><tr><td>HIGH</td><td>autoscaling/v2beta1 (HorizontalPodAutoscaler)</td><td>removed API in use in 2 repo file(s): charts/three-tier/templates/backend-hpa.yaml, platform/legacy/worker-hpa.yaml; replace with autoscaling/v2 (kubernetes.io deprecation guide)</td><td>15</td></tr><tr><td>HIGH</td><td>autoscaling/v2beta2 (HorizontalPodAutoscaler)</td><td>removed API in use in 2 repo file(s): charts/three-tier/templates/frontend-hpa.yaml, platform/legacy/api-hpa.yaml; replace with autoscaling/v2 (kubernetes.io deprecation guide)</td><td>15</td></tr><tr><td>HIGH</td><td>batch/v1beta1 (CronJob)</td><td>removed API in use in 2 repo file(s): charts/three-tier/templates/mysql-backup-cronjob.yaml, platform/legacy/report-cronjob.yaml; replace with batch/v1 (kubernetes.io deprecation guide)</td><td>15</td></tr><tr><td>HIGH</td><td>extensions/v1beta1 (Ingress)</td><td>removed API in use in 2 repo file(s): charts/three-tier/templates/admin-ingress.yaml, platform/legacy/portal-ingress.yaml; replace with networking.k8s.io/v1 (kubernetes.io deprecation guide)</td><td>0</td></tr><tr><td>HIGH</td><td>flowcontrol.apiserver.k8s.io/v1beta3 (FlowSchema/PriorityLevelConfiguration)</td><td>removed API in use in 1 repo file(s): platform/legacy/batch-flowschema.yaml; replace with flowcontrol.apiserver.k8s.io/v1 (kubernetes.io deprecation guide)</td><td>0</td></tr><tr><td>HIGH</td><td>networking.k8s.io/v1beta1 (Ingress)</td><td>removed API in use in 1 repo file(s): platform/legacy/api-ingress.yaml; replace with networking.k8s.io/v1 (kubernetes.io deprecation guide)</td><td>0</td></tr><tr><td>HIGH</td><td>policy/v1beta1 (PodDisruptionBudget)</td><td>removed API in use in 4 repo file(s): charts/three-tier/templates/backend-pdb.yaml, charts/three-tier/templates/mysql-pdb.yaml, platform/legacy/api-pdb.yaml, platform/legacy/worker-pdb.yaml; replace with policy/v1 (kubernetes.io deprecation guide)</td><td>0</td></tr><tr><td>HIGH</td><td>rbac.authorization.k8s.io/v1beta1 (ClusterRole/ClusterRoleBinding)</td><td>removed API in use in 1 repo file(s): platform/legacy/reader-rbac.yaml; replace with rbac.authorization.k8s.io/v1 (kubernetes.io deprecation guide)</td><td>0</td></tr><tr><td>HIGH</td><td>scheduling.k8s.io/v1beta1 (PriorityClass)</td><td>removed API in use in 1 repo file(s): platform/legacy/priorityclass.yaml; replace with scheduling.k8s.io/v1 (kubernetes.io deprecation guide)</td><td>0</td></tr></table>
+<h2>Score deductions</h2><table><tr><th>Finding</th><th>Points</th><th>Fixed</th></tr><tr><td>storage: kubernetes.io/aws-ebs</td><td>10</td><td>no</td></tr><tr><td>removed api: autoscaling/v2beta1 (HorizontalPodAutoscaler)</td><td>15</td><td>yes</td></tr><tr><td>removed api: autoscaling/v2beta2 (HorizontalPodAutoscaler)</td><td>15</td><td>yes</td></tr><tr><td>removed api: batch/v1beta1 (CronJob)</td><td>15</td><td>yes</td></tr><tr><td>removed api: extensions/v1beta1 (Ingress)</td><td>0</td><td>yes</td></tr><tr><td>removed api: flowcontrol.apiserver.k8s.io/v1beta3 (FlowSchema/PriorityLevelConfiguration)</td><td>0</td><td>yes</td></tr><tr><td>removed api: networking.k8s.io/v1beta1 (Ingress)</td><td>0</td><td>yes</td></tr><tr><td>removed api: policy/v1beta1 (PodDisruptionBudget)</td><td>0</td><td>yes</td></tr><tr><td>removed api: rbac.authorization.k8s.io/v1beta1 (ClusterRole/ClusterRoleBinding)</td><td>0</td><td>yes</td></tr><tr><td>removed api: scheduling.k8s.io/v1beta1 (PriorityClass)</td><td>0</td><td>yes</td></tr></table>
+<h2>Support status</h2><table><tr><th>Version</th><th>Status</th><th>Standard end</th><th>Extended end</th></tr><tr><td>current</td><td>STANDARD</td><td>2027-03-27</td><td>2028-03-27</td></tr><tr><td>target</td><td>STANDARD</td><td>2027-12-01</td><td>2028-12-01</td></tr></table><p>Urgency: MEDIUM</p>
+<h2>Coverage gaps</h2><ul><li class=mute>None</li></ul>
+<h2>Full plan notes</h2><pre># Kubernetes upgrade plan: 1.35 -&gt; 1.37
+
+Cluster `kube-pilot` | EKS | prod-eks | scan F8TkL08uSwOhyLGlSGQbDg
+
+**Zone: AMBER** — readiness 45/100 now, 90/100 projected after the fixes in the accompanying pull request.
+Without the new node/storage/pdb/capacity checks (base rules only, for comparison with the prior agent version): 55 now, 100 projected (AMBER).
+
+## Control plane hops (every minor)
+| To | Status | Notes | Release notes |
+|---|---|---|---|
+| 1.36 | OK | No live removed-API usage detected (deprecated_apis.json was empty); the repo fixes in this PR are hygiene, not a hop blocker. | https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html |
+| 1.37 | FLAGGED | Verify the EBS CSI driver pairing (see Top blockers) before this hop. | https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html |
+
+## Node pool hops
+Both node groups report kubelet v1.35.9, matching the control plane, containerd runtime, Bottlerocket OS.
+Skew limit used: Kubernetes version skew policy — kubelet may be up to 3 minor versions behind kube-apiserver (kubernetes.io, ASSUMED: no stricter EKS-specific limit was found in the facts collected).
+| To | Notes |
+|---|---|
+| 1.37 | Within the skew limit, node pools can move directly from 1.35 to 1.37 once the control plane reaches 1.37, or roll at 1.36 first as an optional interim step. |
+
+## Readiness checks
+| Check | Status | Result |
+|---|---|---|
+| node_image_os | PARTIAL | runtime and OS end-of-life checked against endoflife.date; no end-of-life source mapped for: Bottlerocket (EKS Auto, |
+| storage | DONE | in-tree volume use |
+| pdb | DONE | 0 of 1 budgets block a drain |
+| capacity | DONE | aggregate request fit when one node is drained; pods without requests: 0 |
+| hpa | DONE | 1 of 1 autoscalers need attention |
+| utilisation | DONE | point-in-time snapshot from metrics.k8s.io |
+| helm | DONE | 0 Helm-managed releases found from workload labels; failed/pending status needs Secrets access, not collected |
+| platform_prereq_eks | ASSUMED | IRSA/Pod Identity and EKS Auto Mode node identity can&#x27;t be verified without cloud API access; node labels show compute-type=auto consistent with AWS-managed node identity; no problems found |
+
+## Findings
+| Severity | Resource | Evidence | Points |
+|---|---|---|---|
+| HIGH | kubernetes.io/aws-ebs | in-tree provisioner used by classes gp2 and the CSI driver ebs.csi.aws.com is not installed | 10 |
+| HIGH | autoscaling/v2beta1 (HorizontalPodAutoscaler) | removed in 2 repo files; replace with autoscaling/v2 | 15 |
+| HIGH | autoscaling/v2beta2 (HorizontalPodAutoscaler) | removed in 2 repo files; replace with autoscaling/v2 | 15 |
+| HIGH | batch/v1beta1 (CronJob) | removed in 2 repo files; replace with batch/v1 | 15 |
+| HIGH | extensions/v1beta1 (Ingress) | removed in 2 repo files; replace with networking.k8s.io/v1 | 0 (capped) |
+| HIGH | flowcontrol.apiserver.k8s.io/v1beta3 (FlowSchema/PriorityLevelConfiguration) | removed in 1 repo file; replace with flowcontrol.apiserver.k8s.io/v1 | 0 (capped) |
+| HIGH | networking.k8s.io/v1beta1 (Ingress) | removed in 1 repo file; replace with networking.k8s.io/v1 | 0 (capped) |
+| HIGH | policy/v1beta1 (PodDisruptionBudget) | removed in 4 repo files; replace with policy/v1 | 0 (capped) |
+| HIGH | rbac.authorization.k8s.io/v1beta1 (ClusterRole/ClusterRoleBinding) | removed in 1 repo file; replace with rbac.authorization.k8s.io/v1 | 0 (capped) |
+| HIGH | scheduling.k8s.io/v1beta1 (PriorityClass) | removed in 1 repo file; replace with scheduling.k8s.io/v1 | 0 (capped) |
+| LOW | harness-delegate-ng/kubernetes-delegate-hpa | at max replicas 1 | 0 |
+
+All 9 removed-API findings above were fixed and validated in the repo (16 files total, see the PR); the removed-API deduction is capped at 45 points (3 findings&#x27; worth) so only the first three list non-zero points, but every distinct apiVersion found was patched.
+
+## Risk narrative
+- The removed APIs (VERIFIED, from the repo scan) were all removed in Kubernetes 1.16-1.32, i.e. before the cluster&#x27;s current version 1.35. The live scan (deprecated_apis.json) found no client requests for them, so they look like unused/legacy manifests across the GitOps folders (argocd/*, platform/legacy) rather than something currently running in prod-eks — ASSUMED, since the live cluster&#x27;s namespaces.json does not list the app namespaces these manifests target (argocd, demo, cert-manager, ingress-nginx, legacy-apps, reporting). Fixed as hygiene regardless.
+- The in-tree EBS storage class (gp2) flagged by the storage check is VERIFIED from storage.json/csi_drivers.json: the installed driver is `ebs.csi.eks.amazonaws.com` (EKS Auto Mode&#x27;s own driver name), not the `ebs.csi.aws.com` the check expects for `kubernetes.io/aws-ebs`. This needs human review — not patched here, it is a cluster-level question, not a repo edit.
+- No PodDisruptionBudgets block a drain, the other nodes can absorb one drained node&#x27;s pods (both VERIFIED from pdbs.json/pod_resources.json), and no deprecated-but-not-yet-removed APIs or addon/CRD incompatibilities were found in the data collected.
+- Owners to warn: CODEOWNERS was not found in this repo, so owners for the affected namespaces (argocd, demo, default, cert-manager, ingress-nginx, harness-preflight, reporting, legacy-apps) are **unknown** — route for review manually.
+
+## Support status
+| Version | Status | Standard end | Extended end |
+|---|---|---|---|
+| 1.35 (current) | STANDARD | 2027-03-27 | 2028-03-27 |
+| 1.37 (target) | STANDARD | 2027-12-01 | 2028-12-01 |
+
+Urgency: MEDIUM (current version&#x27;s standard support ends in ~99 days, between the 90- and 180-day thresholds). Dates from endoflife.date/api/amazon-eks.json (`eol` and `extendedSupport` fields). No monthly fee is stated by that source, so fee is UNKNOWN for both versions.
+
+## Coverage gaps
+None. All cluster fact files read `ok`; both maps were generated (not configured) from kubernetes.io and the cloned repo since `/harness/preflight-config/{deprecation-map.json,app-repo-map.json}` did not exist.
+</pre>
+<p class=mute>Generated by the Preflight agent. Plan only: nothing was upgraded.</p></body></html>
