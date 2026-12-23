@@ -1,0 +1,277 @@
+name: Preflight with Droid
+
+# Runs the same Kubernetes upgrade-readiness task that the Harness worker agent
+# `ca_preflight_k8s_upgrade_readiness` (template v1.0.12) runs, but with Factory
+# Droid (`droid exec`) and the BYOK Anthropic key.
+#
+# Parity with the Harness pipeline k8s_Preflight_Agent:
+#   Cluster Scan step  -> evals/factory/cluster-scan.sh   (copied unchanged)
+#   Worker Agent step  -> evals/factory/preflight-prompt.md (copied unchanged)
+#   Read Agent Output  -> "Results" step below (zone, scores, hops)
+#   Agent Usage Report -> "Results" step below (turns, tokens, duration)
+# The cluster is a kind cluster built by onprem/bootstrap.sh on the runner,
+# because a GitHub runner has no access to the real cluster.
+#
+# Differences from Harness (keep them in mind when comparing):
+#   - model: BYOK custom model, not the Harness Anthropic connector
+#   - no GITHUB_TOKEN is given to Droid; the PR is opened by a separate job
+#   - Droid has no hard tool-call cap (the prompt still asks for at most 15)
+on:
+  workflow_dispatch:
+    inputs:
+      current_version:
+        description: Current Kubernetes minor version
+        default: "1.32"
+      target_version:
+        description: Target Kubernetes minor version
+        default: "1.37"
+      target_env:
+        description: Environment label
+        default: onprem-k8s
+      platform:
+        description: EKS, GKE, AKS, SELF_MANAGED or MINIKUBE
+        default: SELF_MANAGED
+      create_pr:
+        description: Open a fix PR from Droid's changes (separate job)
+        type: boolean
+        default: false
+  # Runs once on a PR that edits this workflow or the copied agent files.
+  pull_request:
+    paths:
+      - ".github/workflows/preflight-droid.yml"
+      - "evals/factory/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preflight-droid-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CURRENT_VERSION: ${{ inputs.current_version || '1.32' }}
+  TARGET_VERSION: ${{ inputs.target_version || '1.37' }}
+  TARGET_ENV: ${{ inputs.target_env || 'onprem-k8s' }}
+  PLATFORM: ${{ inputs.platform || 'SELF_MANAGED' }}
+  CLUSTER_NAME: preflight-onprem
+
+jobs:
+  preflight:
+    name: Droid preflight (${{ inputs.current_version || '1.32' }} to ${{ inputs.target_version || '1.37' }})
+    # Fork PRs do not receive secrets.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The agent prompt hardcodes /harness, so mount the checkout there.
+      - name: Mount the checkout at /harness
+        run: |
+          sudo mkdir -p /harness
+          sudo mount --bind "$GITHUB_WORKSPACE" /harness
+          ls /harness | head -n 30
+
+      - name: Install kind v0.26.0
+        run: |
+          curl -fsSLo kind https://kind.sigs.k8s.io/dl/v0.26.0/kind-linux-amd64
+          chmod +x kind
+          sudo mv kind /usr/local/bin/kind
+          kind version
+
+      - name: Build the onprem cluster
+        run: |
+          bash onprem/bootstrap.sh
+          echo "KUBECONFIG=$HOME/.kube/preflight-onprem" >> "$GITHUB_ENV"
+
+      - name: Let Argo CD register its Applications
+        run: |
+          sleep 240
+          kubectl -n argocd get applications || true
+          kubectl get nodes -o wide
+
+      - name: Cluster scan (same script as the Harness pipeline)
+        env:
+          MAX_RETRIES: "2"
+        run: |
+          bash evals/factory/cluster-scan.sh
+          echo "--- facts"
+          ls -l /harness/preflight/facts
+
+      - name: Check secret
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Add the ANTHROPIC_API_KEY repository secret."
+            exit 1
+          fi
+
+      - name: Install Droid CLI
+        run: |
+          curl -fsSL https://app.factory.ai/cli | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Configure BYOK model
+        run: |
+          mkdir -p ~/.factory
+          cat > ~/.factory/settings.json <<'EOF'
+          {
+            "customModels": [
+              {
+                "id": "custom:ci-claude",
+                "displayName": "ci-claude",
+                "model": "claude-sonnet-4-6",
+                "baseUrl": "https://api.anthropic.com",
+                "apiKey": "${ANTHROPIC_API_KEY}",
+                "provider": "anthropic"
+              }
+            ]
+          }
+          EOF
+
+      - name: Run the Preflight task with Droid
+        env:
+          SCAN_ID: ${{ github.run_id }}
+          APP_REPO_MAP_PATH: /harness/preflight-config/app-repo-map.json
+          DEPRECATION_MAP_PATH: /harness/preflight-config/deprecation-map.json
+          GITHUB_BASE_URL: https://api.github.com
+          MAX_FIX_ATTEMPTS: "2"
+          MAX_RETRIES: "2"
+          TOKEN_BUDGET: "80000"
+          REPOS: '[{"name":"k8s-microservices-app","provider":"github","path":"/harness"}]'
+        run: |
+          cd /harness
+          date -u +%s > /tmp/start.epoch
+          timeout 45m droid exec -m custom:ci-claude --auto medium -o json \
+            -f evals/factory/preflight-prompt.md \
+            > /tmp/droid-run.json 2> /tmp/droid-stderr.txt || echo "droid exited with $?"
+          echo "--- droid stderr (tail)"
+          tail -n 20 /tmp/droid-stderr.txt || true
+
+      - name: Results
+        if: always()
+        run: |
+          OUT=/harness/preflight/output.json
+          RUN=/tmp/droid-run.json
+          ST_OK=false; ZONE=NONE; INITIAL=0; PROJECTED=0; HOPS="n/a"
+          if [ -s "$OUT" ] && jq -e . "$OUT" > /dev/null 2>&1; then
+            ZONE=$(jq -r '.score.zone // "NONE"' "$OUT")
+            INITIAL=$(jq -r '.score.initial // 0' "$OUT")
+            PROJECTED=$(jq -r '.score.projected // 0' "$OUT")
+            HOPS=$(jq -r '[.current_version] + [(.hops // [])[] | .to + (if .status=="FLAGGED" then "!" else "" end)] | join(" -> ")' "$OUT")
+            case "$ZONE" in GREEN|AMBER|RED) awk -v i="$INITIAL" 'BEGIN{exit !(i+0>0)}' && ST_OK=true ;; esac
+          fi
+
+          DUR=0; TURNS=0; TIN=0; TOUT=0; TCR=0; TCW=0; DSTATUS=unknown
+          if [ -s "$RUN" ] && jq -e . "$RUN" > /dev/null 2>&1; then
+            DUR=$(jq -r '.duration_ms // 0' "$RUN"); TURNS=$(jq -r '.num_turns // 0' "$RUN")
+            TIN=$(jq -r '.usage.input_tokens // 0' "$RUN"); TOUT=$(jq -r '.usage.output_tokens // 0' "$RUN")
+            TCR=$(jq -r '.usage.cache_read_input_tokens // 0' "$RUN"); TCW=$(jq -r '.usage.cache_creation_input_tokens // 0' "$RUN")
+            DSTATUS=$(jq -r 'if .is_error then "ERROR" else "SUCCEEDED" end' "$RUN")
+          fi
+          TOTAL=$((TIN + TOUT + TCR + TCW))
+
+          GRADE="not run"
+          if [ -s "$OUT" ]; then
+            python3 evals/grade_output.py "$OUT" --current "$CURRENT_VERSION" --target "$TARGET_VERSION" --json-out /tmp/grade.json > /tmp/grade.txt 2>&1 || true
+            GRADE=$(jq -r '"\(.result): \(.passed)/\(.total) checks, hard_failed=\(.hard_failed)"' /tmp/grade.json 2>/dev/null || echo "grader produced no summary")
+          fi
+
+          # Same columns as the Harness usage ledger (cost is not computed here).
+          echo "timestamp,execution_id,agent_status,zone,success,cost_usd,turns,total_tokens" > /tmp/ledger.csv
+          echo "$(date -u +%Y-%m-%dT%H:%M:%SZ),${GITHUB_RUN_ID},${DSTATUS},${ZONE},$([ "$ST_OK" = true ] && echo 1 || echo 0),n/a,${TURNS},${TOTAL}" >> /tmp/ledger.csv
+
+          {
+            echo "## Preflight with Droid: ${CURRENT_VERSION} to ${TARGET_VERSION} (${TARGET_ENV}, ${PLATFORM})"
+            echo
+            echo "| | Droid (this run) | Harness agent (ledger, 36 runs) |"
+            echo "|---|---|---|"
+            echo "| Zone | **${ZONE}** | mostly AMBER, some RED and GREEN |"
+            echo "| Score initial / projected | **${INITIAL} / ${PROJECTED}** | last 3 runs: 50/95, 55/100, 52/97 |"
+            echo "| Turns | ${TURNS} | 15 to 39 |"
+            echo "| Total tokens | ${TOTAL} (in ${TIN}, out ${TOUT}, cache read ${TCR}, cache write ${TCW}) | 0.6M to 1.9M |"
+            echo "| Duration (Droid step) | $((DUR/1000)) s | 4 to 10 min per pipeline run |"
+            echo "| Cost (USD) | not computed | 0.71 to 1.57 |"
+            echo "| Hops | ${HOPS} | 1.32 to 1.37 |"
+            echo "| Output valid (Harness rule) | $([ "$ST_OK" = true ] && echo yes || echo no) | n/a |"
+            echo "| Code grader | ${GRADE} | n/a |"
+            echo
+            echo "### Cluster facts"
+            if [ -s /harness/preflight/facts/_status.json ]; then jq -r '.[] | "- \(.file): \(.status) \(.error)"' /harness/preflight/facts/_status.json; else echo "- no facts collected"; fi
+            echo
+            echo "### Top blockers"
+            jq -r '(.top_blockers // []) | if length==0 then "- none" else .[] | "- " + . end' "$OUT" 2>/dev/null || echo "- n/a"
+            echo
+            echo "### Plan"
+            [ -f /harness/preflight/plan.md ] && cat /harness/preflight/plan.md || echo "_no plan.md written_"
+            echo
+            echo "### Grader log"
+            echo '```'
+            cat /tmp/grade.txt 2>/dev/null | head -n 40
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # Droid's changes to tracked files (for the optional PR job).
+          git -C /harness diff -- . ':(exclude)preflight' ':(exclude)preflight-reports' > /tmp/fix.patch || true
+          echo "patch bytes: $(wc -c < /tmp/fix.patch)"
+
+      - name: Collect artifacts
+        if: always()
+        run: |
+          mkdir -p /tmp/artifacts
+          cp -r /harness/preflight /tmp/artifacts/preflight 2>/dev/null || true
+          cp /tmp/droid-run.json /tmp/droid-stderr.txt /tmp/grade.json /tmp/grade.txt /tmp/ledger.csv /tmp/fix.patch /tmp/artifacts/ 2>/dev/null || true
+          rm -rf /tmp/artifacts/preflight/EXPECTED_FINDINGS.md /tmp/artifacts/preflight/onprem 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preflight-droid-${{ github.run_id }}
+          path: /tmp/artifacts
+          if-no-files-found: ignore
+
+  open-pr:
+    name: Open fix PR from Droid's changes
+    needs: preflight
+    if: github.event_name == 'workflow_dispatch' && inputs.create_pr == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: preflight-droid-${{ github.run_id }}
+          path: /tmp/artifacts
+
+      - name: Apply the patch and open a PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -s /tmp/artifacts/fix.patch ]; then
+            echo "Droid made no changes to tracked files; no PR needed."
+            exit 0
+          fi
+          BRANCH="preflight-fix/droid-${GITHUB_RUN_ID}"
+          git config user.name "droid-preflight[bot]"
+          git config user.email "droid-preflight@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git apply /tmp/artifacts/fix.patch
+          mkdir -p "preflight-reports/droid-${GITHUB_RUN_ID}"
+          cp /tmp/artifacts/preflight/plan.md /tmp/artifacts/preflight/plan.html "preflight-reports/droid-${GITHUB_RUN_ID}/" 2>/dev/null || true
+          git add -A
+          git commit -m "preflight: fixes proposed by Droid for run ${GITHUB_RUN_ID}"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+            --title "Preflight (Droid): fixes for run ${GITHUB_RUN_ID}" \
+            --body "Fixes and plan produced by Droid in run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}. A human must review before merging."
