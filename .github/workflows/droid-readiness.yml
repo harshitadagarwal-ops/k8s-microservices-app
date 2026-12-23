@@ -1,0 +1,139 @@
+name: Droid readiness report
+
+# Factory's official /readiness-report (Agent Readiness Model: 5 levels) run
+# headless with `droid exec` and the BYOK Anthropic key. Read-only. The report
+# stays on the runner; it is published as a job summary and an artifact.
+#
+# This is NOT the Preflight upgrade-readiness score (see preflight-droid.yml).
+on:
+  workflow_dispatch:
+    inputs:
+      min_level:
+        description: "Fail if the readiness level is below this (0 = never fail)"
+        required: false
+        default: "0"
+  # Runs once on a PR that edits this file, so it can be tested before merge.
+  pull_request:
+    paths:
+      - ".github/workflows/droid-readiness.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: droid-readiness-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  readiness:
+    name: Agent readiness report
+    # Fork PRs do not receive secrets.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      MIN_LEVEL: ${{ inputs.min_level || '0' }}
+    steps:
+      # The command needs a git repo with an origin remote; checkout provides both.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check secret
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Add the ANTHROPIC_API_KEY repository secret."
+            exit 1
+          fi
+
+      - name: Install Droid CLI
+        run: |
+          curl -fsSL https://app.factory.ai/cli | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Configure BYOK model
+        run: |
+          mkdir -p ~/.factory
+          cat > ~/.factory/settings.json <<'EOF'
+          {
+            "customModels": [
+              {
+                "id": "custom:ci-claude",
+                "displayName": "ci-claude",
+                "model": "claude-sonnet-4-6",
+                "baseUrl": "https://api.anthropic.com",
+                "apiKey": "${ANTHROPIC_API_KEY}",
+                "provider": "anthropic"
+              }
+            ]
+          }
+          EOF
+
+      - name: Run /readiness-report (read-only)
+        run: |
+          timeout 50m droid exec -m custom:ci-claude -o json "/readiness-report" \
+            > /tmp/readiness.json 2> /tmp/readiness-stderr.txt || echo "droid exited with $?"
+          echo "--- stderr"
+          cat /tmp/readiness-stderr.txt | head -n 20
+
+      - name: Results
+        id: results
+        if: always()
+        run: |
+          RUN=/tmp/readiness.json
+          TEXT=/tmp/readiness.txt
+          jq -r '.result // ""' "$RUN" > "$TEXT" 2>/dev/null || : > "$TEXT"
+          LEVEL=$(grep -m1 -A1 '^# Level' "$TEXT" | tail -n1 | grep -oE '[0-9]+' | head -n1 || true)
+          # Criteria lines look like "- Lint config: 0/2 - rationale". Sum numerators and denominators.
+          read PASS TOTAL < <(grep -E '^- .*: [0-9]+/[0-9]+' "$TEXT" | sed -E 's/^- [^:]*: ([0-9]+)\/([0-9]+).*/\1 \2/' | awk '{p+=$1; t+=$2} END {print p+0, t+0}')
+          SKIPPED=$(grep -cE '^- .*: skipped' "$TEXT" || true)
+          DUR=0; TURNS=0; TIN=0; TOUT=0; TCR=0; TCW=0
+          if jq -e . "$RUN" > /dev/null 2>&1; then
+            DUR=$(jq -r '.duration_ms // 0' "$RUN"); TURNS=$(jq -r '.num_turns // 0' "$RUN")
+            TIN=$(jq -r '.usage.input_tokens // 0' "$RUN"); TOUT=$(jq -r '.usage.output_tokens // 0' "$RUN")
+            TCR=$(jq -r '.usage.cache_read_input_tokens // 0' "$RUN"); TCW=$(jq -r '.usage.cache_creation_input_tokens // 0' "$RUN")
+          fi
+          TOTAL_TOK=$((TIN + TOUT + TCR + TCW))
+          echo "level=${LEVEL:-unknown}" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Droid readiness report (Agent Readiness Model)"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| **Level** | **${LEVEL:-unknown}** of 5 |"
+            echo "| Criteria score | ${PASS} / ${TOTAL} (${SKIPPED} skipped) |"
+            echo "| Duration | $((DUR/1000)) s |"
+            echo "| Turns | ${TURNS} |"
+            echo "| Tokens | ${TOTAL_TOK} (in ${TIN}, out ${TOUT}, cache read ${TCR}, cache write ${TCW}) |"
+            echo
+            cat "$TEXT"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Readiness level: ${LEVEL:-unknown}; criteria ${PASS}/${TOTAL}"
+
+      - name: Gate on minimum level
+        if: env.MIN_LEVEL != '0'
+        env:
+          LEVEL: ${{ steps.results.outputs.level }}
+        run: |
+          if ! [[ "$LEVEL" =~ ^[0-9]+$ ]]; then
+            echo "::error::Could not read the readiness level from the report."
+            exit 1
+          fi
+          if [ "$LEVEL" -lt "$MIN_LEVEL" ]; then
+            echo "::error::Readiness level ${LEVEL} is below the minimum ${MIN_LEVEL}."
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: readiness-report-${{ github.run_id }}
+          path: |
+            /tmp/readiness.json
+            /tmp/readiness.txt
+            /tmp/readiness-stderr.txt
+            .factory/readiness-report.json
+          if-no-files-found: ignore
