@@ -1,0 +1,99 @@
+<!doctype html><html><head><meta charset=utf-8><title>Upgrade plan</title><style>body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:2rem auto;max-width:960px;padding:0 1rem;color:#1b1f24}h1{margin-bottom:.2rem}h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top}th{background:#f6f8fa}.mute{color:#6e7781}span[class^=z]{display:inline-block;padding:4px 14px;border-radius:14px;color:#fff;font-weight:700}.zGREEN{background:#1a7f37}.zAMBER{background:#bf8700}.zRED{background:#cf222e}.zNONE{background:#6e7781}pre{background:#f6f8fa;padding:1rem;overflow:auto;white-space:pre-wrap}</style></head><body>
+<h1>Kubernetes upgrade plan: 1.32 to 1.37</h1>
+<p class=mute>Cluster preflight-onprem | SELF_MANAGED | onprem-k8s | scan 51282999440</p>
+<p><span class=zAMBER>AMBER</span> readiness 42 now, 87 after the fixes in the pull request</p>
+<h2>Control plane hops</h2><table><tr><th>To</th><th>Status</th><th>Notes</th><th>Release notes</th></tr><tr><td>1.33</td><td>FLAGGED</td><td>First hop. Drain and upgrade control plane with kubeadm. flowcontrol.apiserver.k8s.io/v1beta3 removed in this release (repo fixed).</td><td><a href=https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-33.md>https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-33.md</a></td></tr><tr><td>1.34</td><td>OK</td><td></td><td><a href=https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-34.md>https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-34.md</a></td></tr><tr><td>1.35</td><td>OK</td><td>ArgoCD and ingress-nginx upgrades recommended before or at this hop.</td><td><a href=https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-35.md>https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-35.md</a></td></tr><tr><td>1.36</td><td>OK</td><td></td><td><a href=https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-36.md>https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-36.md</a></td></tr><tr><td>1.37</td><td>OK</td><td></td><td><a href=https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-37.md>https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-37.md</a></td></tr></table>
+<h2>Node pool hops</h2><table><tr><th>To</th><th>Notes</th></tr><tr><td>1.35</td><td>Upgrade worker nodes after control plane reaches 1.35. Skew limit used: 3 minor versions (kubelet ≤ 3 behind kube-apiserver, Kubernetes policy since 1.28). Nodes may stay at 1.32 until CP reaches 1.35.</td></tr><tr><td>1.37</td><td>Upgrade remaining nodes to 1.37 after CP is at 1.37. Nodes at 1.35 are within the 3-minor skew at 1.37 control plane. Recommended: drain/uncordon one node at a time.</td></tr></table>
+<h2>Pull requests</h2><table><tr><th>Repo</th><th>Link</th></tr><tr><td>Raised right after this plan was built</td><td>See the pull request that contains this file</td></tr></table>
+<h2>Top blockers</h2><ul><li>Cluster 1.32 is EOL since 2026-02-28 – upgrade is urgent</li><li>9 distinct removed API versions in repo (all fixed in this PR, review required before merge)</li><li>ArgoCD v2.14.0-rc7 is a pre-release – upgrade to stable before cluster hop</li><li>ingress-nginx v1.11.3 may not support Kubernetes 1.37 – verify before final hop</li><li>kubeadm/etcd health not scanned – verify manually before first hop</li></ul>
+<h2>Score deductions</h2><table><tr><th>Finding</th><th>Points</th><th>Fixed</th></tr><tr><td>removed API extensions/v1beta1 (Ingress) in repo – removed in 1.22</td><td>15</td><td>yes</td></tr><tr><td>removed API networking.k8s.io/v1beta1 (Ingress) in repo – removed in 1.22</td><td>15</td><td>yes</td></tr><tr><td>removed API rbac.authorization.k8s.io/v1beta1 (RBAC) in repo – removed in 1.22</td><td>15</td><td>yes</td></tr><tr><td>removed API scheduling.k8s.io/v1beta1 (PriorityClass) in repo – removed in 1.22</td><td>15</td><td>yes</td></tr><tr><td>removed API policy/v1beta1 (PodDisruptionBudget) in repo – removed in 1.25</td><td>15</td><td>yes</td></tr><tr><td>removed API batch/v1beta1 (CronJob) in repo – removed in 1.25</td><td>15</td><td>yes</td></tr><tr><td>removed API autoscaling/v2beta1 (HPA) in repo – removed in 1.25</td><td>15</td><td>yes</td></tr><tr><td>removed API autoscaling/v2beta2 (HPA) in repo – removed in 1.26</td><td>15</td><td>yes</td></tr><tr><td>removed API flowcontrol.apiserver.k8s.io/v1beta3 in repo – removed in 1.32</td><td>15</td><td>yes</td></tr><tr><td>ArgoCD v2.14.0-rc7 (pre-release) – upgrade to stable GA before cluster hop</td><td>4</td><td>no</td></tr><tr><td>ingress-nginx v1.11.3 – verify/upgrade compatibility before 1.37 hop</td><td>4</td><td>no</td></tr><tr><td>needs scan (read only): kubeadm config and etcd health (self-managed prerequisites)</td><td>5</td><td>no</td></tr></table>
+<h2>Support status</h2><table><tr><th>Version</th><th>Status</th><th>Standard end</th><th>Extended end</th></tr><tr><td>current</td><td>EOL</td><td>2025-12-28</td><td>2026-02-28</td></tr><tr><td>target</td><td>STANDARD</td><td>2027-08-28</td><td>2027-10-28</td></tr></table><p>Urgency: CRITICAL</p>
+<h2>Coverage gaps</h2><ul><li>needs scan (read only): kubeadm config and etcd health (self-managed prerequisites not in scan)</li><li>ASSUMED: ArgoCD v2.14.0-rc7 compatibility with Kubernetes 1.33–1.37 (pre-release; check ArgoCD release notes before upgrade)</li><li>ASSUMED: ingress-nginx v1.11.3 compatibility with Kubernetes 1.37 (verify before final hop)</li><li>ASSUMED: cert-manager v1.16.2 compatibility with Kubernetes 1.37 (verify before final hop)</li><li>ASSUMED: Ingress spec structure (extensions/v1beta1 and networking.k8s.io/v1beta1 → networking.k8s.io/v1 may require spec migration beyond apiVersion change)</li></ul>
+<h2>Full plan notes</h2><pre># Kubernetes Upgrade Plan: 1.32 → 1.37
+**Cluster:** preflight-onprem | **Platform:** SELF_MANAGED | **Env:** onprem-k8s | **Scan:** 51282999440
+**Zone:** AMBER | **Score:** 42 initial → 87 projected (after PR merge)
+
+---
+## Support Status
+| Version | Status | Standard End | Extended End |
+|---------|--------|-------------|--------------|
+| 1.32    | **EOL** | 2025-12-28 | 2026-02-28 |
+| 1.37    | STANDARD | 2027-08-28 | 2027-10-28 |
+
+**Urgency: CRITICAL** – Kubernetes 1.32 reached EOL 2026-02-28, which has already passed (today 2026-12-23).
+Upgrade is overdue. Source: endoflife.date/api/kubernetes.json
+
+---
+## Hop Plan – Control Plane (every minor, kubeadm upgrade)
+Skew policy: kubelet may lag kube-apiserver by at most **3 minor versions** (Kubernetes policy since 1.28).
+
+| Hop | Status | Notes | Release |
+|-----|--------|-------|---------|
+| → 1.33 | FLAGGED | flowcontrol.apiserver.k8s.io/v1beta3 removed here (repo fixed). kubeadm upgrade apply 1.33.x. | [CHANGELOG-33](https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-33.md) |
+| → 1.34 | OK | Standard hop. | [CHANGELOG-34](https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-34.md) |
+| → 1.35 | OK | Recommended: upgrade ArgoCD and ingress-nginx at or before this hop. | [CHANGELOG-35](https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-35.md) |
+| → 1.36 | OK | Standard hop. | [CHANGELOG-36](https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-36.md) |
+| → 1.37 | OK | Final hop. Verify add-on compatibility before proceeding. | [CHANGELOG-37](https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-37.md) |
+
+## Hop Plan – Node Pools
+| Node Roll | Notes |
+|-----------|-------|
+| → 1.35 | Upgrade worker nodes after CP reaches 1.35. Nodes may stay at 1.32 until CP is 1.35 (within 3-minor skew). Drain/uncordon one node at a time. |
+| → 1.37 | Upgrade remaining nodes to 1.37 after CP reaches 1.37. Nodes at 1.35 are within skew at 1.37 CP. |
+
+---
+## Findings
+
+### Removed APIs in Repo (all fixed by this PR – 9 distinct apiVersions across 16 files)
+All fixed in repo. Human review required before merge. Ingress spec fields
+(serviceName/servicePort) need manual migration to networking.k8s.io/v1 format.
+
+| File | Old apiVersion | New apiVersion | Removed in |
+|------|---------------|----------------|-----------|
+| platform/legacy/api-hpa.yaml | autoscaling/v2beta2 | autoscaling/v2 | 1.26 |
+| platform/legacy/api-ingress.yaml | networking.k8s.io/v1beta1 | networking.k8s.io/v1 | 1.22 |
+| platform/legacy/api-pdb.yaml | policy/v1beta1 | policy/v1 | 1.25 |
+| platform/legacy/batch-flowschema.yaml | flowcontrol.apiserver.k8s.io/v1beta3 | flowcontrol.apiserver.k8s.io/v1 | 1.32 |
+| platform/legacy/portal-ingress.yaml | extensions/v1beta1 | networking.k8s.io/v1 | 1.22 |
+| platform/legacy/priorityclass.yaml | scheduling.k8s.io/v1beta1 | scheduling.k8s.io/v1 | 1.22 |
+| platform/legacy/reader-rbac.yaml | rbac.authorization.k8s.io/v1beta1 | rbac.authorization.k8s.io/v1 | 1.22 |
+| platform/legacy/report-cronjob.yaml | batch/v1beta1 | batch/v1 | 1.25 |
+| platform/legacy/worker-hpa.yaml | autoscaling/v2beta1 | autoscaling/v2 | 1.25 |
+| platform/legacy/worker-pdb.yaml | policy/v1beta1 | policy/v1 | 1.25 |
+| charts/three-tier/templates/mysql-pdb.yaml | policy/v1beta1 | policy/v1 | 1.25 |
+| charts/three-tier/templates/frontend-hpa.yaml | autoscaling/v2beta2 | autoscaling/v2 | 1.26 |
+| charts/three-tier/templates/admin-ingress.yaml | extensions/v1beta1 | networking.k8s.io/v1 | 1.22 |
+| charts/three-tier/templates/backend-pdb.yaml | policy/v1beta1 | policy/v1 | 1.25 |
+| charts/three-tier/templates/backend-hpa.yaml | autoscaling/v2beta1 | autoscaling/v2 | 1.25 |
+| charts/three-tier/templates/mysql-backup-cronjob.yaml | batch/v1beta1 | batch/v1 | 1.25 |
+
+### Add-ons (ASSUMED – verify before upgrade)
+- **ArgoCD v2.14.0-rc7** – pre-release running in production. Upgrade to a stable GA release before the cluster upgrade. (ASSUMED – check ArgoCD compatibility matrix)
+- **ingress-nginx v1.11.3** – verify compatibility with 1.37 before the final hop. (ASSUMED)
+- **cert-manager v1.16.2** – verify compatibility with 1.37. (ASSUMED)
+- **kindnet v20241212-9f82dd49** – kind-specific CNI; ensure it is replaced or updated for self-managed production use.
+
+### No live deprecated API calls detected (VERIFIED)
+deprecated_apis.json from the cluster scan is empty.
+
+---
+## Owners to Warn
+No CODEOWNERS file found in the repo. Owners: **unknown** – contact the repo maintainers manually.
+
+---
+## Coverage Gaps
+1. needs scan (read only): kubeadm config and etcd health (self-managed prerequisites)
+2. ASSUMED: ArgoCD v2.14.0-rc7 compatibility with Kubernetes 1.33–1.37
+3. ASSUMED: ingress-nginx v1.11.3 compatibility with Kubernetes 1.37
+4. ASSUMED: cert-manager v1.16.2 compatibility with Kubernetes 1.37
+5. ASSUMED: Ingress spec fields may need migration beyond apiVersion change
+
+---
+## Score Deductions
+- Removed APIs (9 distinct, capped at max 45): –45 (all fixed by this PR)
+- Add-on ordering – ArgoCD RC: –4
+- Add-on ordering – ingress-nginx: –4
+- Coverage gap – kubeadm/etcd not scanned: –5
+- **Initial: 42 | Projected after PR merge: 87 | Zone: AMBER**
+</pre>
+<p class=mute>Generated by the Preflight agent. Plan only: nothing was upgraded.</p></body></html>
